@@ -1,4 +1,6 @@
-# Markdown Viewer
+# MDView Tabbed
+
+A downstream fork of [c3er/MDView](https://github.com/c3er/mdview), based on upstream **v4.0.2**. The maintained fork is [nascentt/mdview-tabbed](https://github.com/nascentt/mdview-tabbed). It keeps MDView's viewer features and adds a single-window tab strip, independent per-tab navigation, duplicate-open prompts, saved open tabs, and de-duplicated Recent Files.
 
 ![Screenshot of the application in light mode](doc/assets/screenshots/light.png)
 
@@ -8,17 +10,29 @@ A standalone application that renders and displays Markdown files. It does nothi
 
 See [the flavor documentation](doc/flavor.md) for Markdown features additional to [GitHub Flavored Markdown](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/quickstart-for-writing-on-github).
 
+## Tabbed browsing
+
+- **File → Open in New Tab** (`Ctrl+O`) opens one or more selected documents in tabs; the **+** button and `Ctrl+T` do the same.
+- **File → Open in Current Tab** (`Ctrl+Shift+O`) replaces the active tab with the first selected file and opens additional selections in tabs.
+- `Ctrl+W` closes the active tab; `Ctrl+Tab` and `Ctrl+Shift+Tab` switch tabs.
+- Middle-click a local document link to open it in a tab. If that file is already open, choose **Reload** or **Cancel** rather than opening a duplicate.
+- Each tab keeps its own Back/Forward navigation and scroll position while the app is running.
+- Open file paths and the active tab are restored after relaunch when MDView is started without an explicit file. If no saved files remain, the bundled README opens. Explicitly launched files take precedence.
+- Recent Files entries are de-duplicated by resolved file path.
+
 ## Installation and usage
 
-You find the latest binaries and setup file [at GitHub](https://github.com/c3er/mdview/releases/latest). 
+Fork releases will be published on [nascentt/mdview-tabbed](https://github.com/nascentt/mdview-tabbed/releases) when ready; upstream binaries at [c3er/MDView](https://github.com/c3er/mdview/releases/latest) do not include these additions. Until a fork release is published, build this fork from source by installing its npm dependencies and running `npm run dist` (see [Contributing](CONTRIBUTING.md#code-contribution)).
 
 Package formats:
 
-- **Windows:** Setup-exe, ZIP archive
+- **Windows:** NSIS setup EXE, MSI installer, ZIP archive
 - **Linux:** AppImage package
 - **macOS:** DMG package
 
 ### Windows
+
+The winget and Scoop commands below install upstream MDView, not this tabbed fork. Fork release packages will be linked here after publication.
 
 The Windows setup file supports following parameters:
 

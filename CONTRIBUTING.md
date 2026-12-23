@@ -77,7 +77,9 @@ Starts a new instance for development.
 
 ##### Testing
 
-`npm test` runs the unit tests.
+`npm test` runs the upstream Mocha unit tests.
+
+`npm run test-node` runs the downstream tab/history tests added by MDView Tabbed.
 
 `npm run test-int` runs unit and integration tests.
 

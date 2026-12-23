@@ -24,6 +24,7 @@ const renderer = require("./lib/commonRenderer")
 const search = require("./lib/searchRenderer")
 const settings = require("./lib/settingsRenderer")
 const toc = require("./lib/tocRenderer")
+const tabs = require("./lib/tabsRenderer")
 const zoom = require("./lib/zoomRenderer")
 
 const MERMAID_MODULE_PATH = "../node_modules/mermaid/dist/mermaid.esm.mjs"
@@ -164,6 +165,7 @@ function domContentLoadedHandler() {
     log.init()
     renderer.init(document, window)
     toc.init(document, false)
+    tabs.init(document)
     contentBlocking.init(document, window)
     rawText.init(() => reload(false))
     navigation.init()
@@ -246,6 +248,23 @@ function contextMenuHandler(event) {
 document.addEventListener("DOMContentLoaded", domContentLoadedHandler)
 
 onkeydown = event => {
+    const control = event.ctrlKey || event.metaKey
+    if (control && event.key.toLowerCase() === "t") {
+        event.preventDefault()
+        ipc.send(ipc.messages.openNewTab, renderer.contentElement()?.scrollTop ?? 0)
+        return
+    }
+    if (control && event.key.toLowerCase() === "w") {
+        event.preventDefault()
+        ipc.send(ipc.messages.requestCloseTab)
+        return
+    }
+    if (control && event.key === "Tab") {
+        event.preventDefault()
+        ipc.send(ipc.messages.requestTabStep, event.shiftKey ? -1 : 1)
+        return
+    }
+
     switch (event.key) {
         case "Escape":
             event.preventDefault()

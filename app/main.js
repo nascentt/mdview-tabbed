@@ -23,6 +23,7 @@ const search = require("./lib/searchMain")
 const settings = require("./lib/settingsMain")
 const storage = require("./lib/storageMain")
 const toc = require("./lib/tocMain")
+const tabs = require("./lib/tabsMain")
 const zoom = require("./lib/zoomMain")
 
 const MIN_WINDOW_WIDTH = 200 // Pixels
@@ -42,17 +43,6 @@ let _isReloading = false
 let _scrollPosition = 0
 
 let _applicationSettings
-
-function openFile(filePath, internalTarget, encoding) {
-    if (!fs.existsSync(filePath)) {
-        error.show(`Unknown file: "${filePath}"`)
-    } else if (!fs.lstatSync(filePath).isFile()) {
-        error.show("Given path does not lead to a file")
-    } else {
-        navigation.go(filePath, internalTarget, encoding)
-        _lastModificationTime = fs.statSync(filePath).mtimeMs
-    }
-}
 
 function loadDocumentSettings() {
     return storage.loadDocumentSettings(determineCurrentFilePath())
@@ -142,26 +132,17 @@ function createMainMenu() {
             label: "&File",
             submenu: [
                 {
-                    label: "&Open",
+                    label: "Open in &New Tab...",
                     accelerator: "CmdOrCtrl+O",
-                    async click() {
-                        try {
-                            const result = await electron.dialog.showOpenDialog({
-                                properties: ["openFile"],
-                                filters: [
-                                    {
-                                        name: "Markdown",
-                                        extensions: common.FILE_EXTENSIONS,
-                                    },
-                                ],
-                            })
-                            if (!result.canceled) {
-                                const filePath = result.filePaths[0]
-                                openFile(filePath, null, encodingLib.load(filePath))
-                            }
-                        } catch (e) {
-                            error.show(`Problem at opening file:\n ${e}`)
-                        }
+                    click() {
+                        tabs.openFilesDialog(false)
+                    },
+                },
+                {
+                    label: "Open in Current &Tab...",
+                    accelerator: "CmdOrCtrl+Shift+O",
+                    click() {
+                        tabs.openFilesDialog(true)
                     },
                 },
                 {
@@ -510,7 +491,9 @@ electron.app.whenReady().then(() => {
     contentBlocking.init(_mainMenu)
     rawText.init(_mainMenu)
     search.init(_mainMenu)
-    fileHistory.init(_mainMenu, determineCurrentFilePath())
+    tabs.init()
+    const shouldRestoreOpenTabs = !_finderFilePath && !_cliArgs.hasExplicitFilePath
+    fileHistory.init(_mainMenu, shouldRestoreOpenTabs ? null : determineCurrentFilePath())
     about.init(_mainMenu)
 
     electron.app.on("activate", ensureWindowExists)
@@ -532,7 +515,7 @@ electron.app.on("open-file", (event, path) => {
     event.preventDefault()
     if (navigation.isInitialized()) {
         ensureWindowExists()
-        navigation.go(path)
+        tabs.openInCurrentTab(path, null, encodingLib.load(path))
     } else {
         _finderFilePath = path
     }
@@ -540,13 +523,18 @@ electron.app.on("open-file", (event, path) => {
 
 ipc.listen(ipc.messages.finishLoad, () => {
     const filePath = determineCurrentFilePath()
+    const shouldRestoreOpenTabs = !_finderFilePath && !_cliArgs.hasExplicitFilePath
     settings.init(_mainMenu, filePath)
     zoom.init()
 
     if (navigation.hasCurrentLocation()) {
         navigation.reloadCurrent(_scrollPosition)
     } else {
-        openFile(filePath, _cliArgs.internalTarget, encodingLib.load(filePath))
+        tabs.openInitial(filePath, _cliArgs.internalTarget, shouldRestoreOpenTabs)
+    }
+    const activeFilePath = navigation.currentFilePath()
+    if (activeFilePath && activeFilePath !== filePath) {
+        settings.notifySettingsChanges(activeFilePath)
     }
 
     if (_finderFilePath) {
@@ -618,7 +606,8 @@ setInterval(() => {
 
 navigation.register(UPDATE_FILE_TIME_NAV_ID, lastModificationTime => {
     const time = _lastModificationTime
-    _lastModificationTime = lastModificationTime ?? fs.statSync(navigation.currentFilePath())
+    _lastModificationTime =
+        lastModificationTime ?? fs.statSync(navigation.currentFilePath()).mtimeMs
     return time
 })
 

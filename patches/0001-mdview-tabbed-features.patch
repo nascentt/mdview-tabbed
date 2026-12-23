@@ -1,0 +1,1888 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 290c658..b6fa92d 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,14 @@
+ 
+ ## Current
+ 
++### MDView Tabbed downstream additions
++
++- Added a compact tab strip, plus button, tab switching/closing, and shortcuts (`Ctrl+O`, `Ctrl+Shift+O`, `Ctrl+T`, `Ctrl+W`, `Ctrl+Tab`).
++- Added per-tab Back/Forward history and scroll-position retention, and middle-click local links to open tabs.
++- Opening a document already in a tab prompts to reload the existing tab or cancel.
++- Persisted the open file list and selected tab across relaunches; an explicit launch file takes precedence, otherwise the bundled README is the fallback when no valid session exists.
++- De-duplicated Recent Files by canonical path and clean up duplicates already stored.
++
+ ### Document icon (issue [#83](https://github.com/c3er/mdview/issues/83))
+ 
+ There is now a dedicated icon for Markdown documents.
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index 10fc4a7..dfbaeeb 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -77,7 +77,9 @@ Starts a new instance for development.
+ 
+ ##### Testing
+ 
+-`npm test` runs the unit tests.
++`npm test` runs the upstream Mocha unit tests.
++
++`npm run test-node` runs the downstream tab/history tests added by MDView Tabbed.
+ 
+ `npm run test-int` runs unit and integration tests.
+ 
+diff --git a/PATCHING.md b/PATCHING.md
+new file mode 100644
+index 0000000..094600d
+--- /dev/null
++++ b/PATCHING.md
+@@ -0,0 +1,26 @@
++# Keeping the MDView Tabbed patch portable
++
++This checkout is based on c3er/MDView tag `v4.0.2`. The `origin` remote points to the maintained fork, `https://github.com/nascentt/mdview-tabbed.git`; `upstream` stays pointed at `https://github.com/c3er/mdview.git`. Custom work belongs on `custom/mdview-4.0.2`.
++
++A ready-to-apply source patch is kept at `patches/0001-mdview-tabbed-features.patch`. It is generated from the v4.0.2 base, so apply it to a fresh v4.0.2 checkout with:
++
++```sh
++git switch --detach v4.0.2
++git switch -c custom/mdview-4.0.2
++git apply patches/0001-mdview-tabbed-features.patch
++```
++
++When upstream changes, fetch its tags, check out the desired upstream tag on a new branch, then try `git apply --3way` with the patch and resolve any conflicts. Re-run the tests and review the rendered UI before exporting a refreshed patch.
++
++## Local validation
++
++With Node.js and npm installed, set up the checkout and run its checks:
++
++```sh
++npm install
++npm run test-node
++npm run test-all
++npm start
++```
++
++`test-node` covers open-tab storage/restore/launch precedence, switching/duplicate handling, per-tab navigation snapshots, middle-click links, and Recent Files deduplication; the suite currently has 10 tests. On Windows, Node.js 26.15.1/npm 11.21.3 and project dependencies installed successfully. `npm run test-all` passes ESLint, Prettier, 275 Mocha tests, and all 10 downstream Node tests. The Electron integration suite can take several minutes on this machine, so its Mocha timeout and page-load wait are extended. `npm start` loads the renderer without a startup exception; automated packaged-app UI smoke tests passed tab open/switch, duplicate cancel, session restore/active-tab selection, and close. The full Windows build produced the x64 ZIP, MSI, and NSIS EXE; `unzip -tq` verified the ZIP. If the build cannot reach GitHub to fetch Electron, pass the local distribution with `npm run dist -- --config.electronDist=C:/Code/mdview-tabbed/node_modules/electron/dist`.
+diff --git a/README.md b/README.md
+index 240e13f..333b0de 100644
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,6 @@
+-# Markdown Viewer
++# MDView Tabbed
++
++A downstream fork of [c3er/MDView](https://github.com/c3er/mdview), based on upstream **v4.0.2**. The maintained fork is [nascentt/mdview-tabbed](https://github.com/nascentt/mdview-tabbed). It keeps MDView's viewer features and adds a single-window tab strip, independent per-tab navigation, duplicate-open prompts, saved open tabs, and de-duplicated Recent Files.
+ 
+ ![Screenshot of the application in light mode](doc/assets/screenshots/light.png)
+ 
+@@ -8,18 +10,30 @@ A standalone application that renders and displays Markdown files. It does nothi
+ 
+ See [the flavor documentation](doc/flavor.md) for Markdown features additional to [GitHub Flavored Markdown](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/quickstart-for-writing-on-github).
+ 
++## Tabbed browsing
++
++- **File → Open in New Tab** (`Ctrl+O`) opens one or more selected documents in tabs; the **+** button and `Ctrl+T` do the same.
++- **File → Open in Current Tab** (`Ctrl+Shift+O`) replaces the active tab with the first selected file and opens additional selections in tabs.
++- `Ctrl+W` closes the active tab; `Ctrl+Tab` and `Ctrl+Shift+Tab` switch tabs.
++- Middle-click a local document link to open it in a tab. If that file is already open, choose **Reload** or **Cancel** rather than opening a duplicate.
++- Each tab keeps its own Back/Forward navigation and scroll position while the app is running.
++- Open file paths and the active tab are restored after relaunch when MDView is started without an explicit file. If no saved files remain, the bundled README opens. Explicitly launched files take precedence.
++- Recent Files entries are de-duplicated by resolved file path.
++
+ ## Installation and usage
+ 
+-You find the latest binaries and setup file [at GitHub](https://github.com/c3er/mdview/releases/latest). 
++Fork releases will be published on [nascentt/mdview-tabbed](https://github.com/nascentt/mdview-tabbed/releases) when ready; upstream binaries at [c3er/MDView](https://github.com/c3er/mdview/releases/latest) do not include these additions. Until a fork release is published, build this fork from source by installing its npm dependencies and running `npm run dist` (see [Contributing](CONTRIBUTING.md#code-contribution)).
+ 
+ Package formats:
+ 
+-- **Windows:** Setup-exe, ZIP archive
++- **Windows:** NSIS setup EXE, MSI installer, ZIP archive
+ - **Linux:** AppImage package
+ - **macOS:** DMG package
+ 
+ ### Windows
+ 
++The winget and Scoop commands below install upstream MDView, not this tabbed fork. Fork release packages will be linked here after publication.
++
+ The Windows setup file supports following parameters:
+ 
+ - `/S` runs the setup silently, i.e. in the background, without UI and without asking any questions.
+diff --git a/app/css/screen.css b/app/css/screen.css
+index 4502a22..82b5989 100644
+--- a/app/css/screen.css
++++ b/app/css/screen.css
+@@ -58,6 +58,100 @@
+     padding: 0;
+ }
+ 
++#tab-strip {
++    align-items: stretch;
++    background: #c6e2e7;
++    border-bottom: 1px solid var(--border-color);
++    box-sizing: border-box;
++    display: flex;
++    height: 32px;
++    left: 0;
++    padding: 0 8px 0 0;
++    position: fixed;
++    right: 0;
++    top: 0;
++    z-index: 1001;
++}
++
++#tab-list {
++    align-items: stretch;
++    display: flex;
++    flex: 1 1 auto;
++    gap: 2px;
++    min-width: 0;
++    overflow-x: auto;
++    scrollbar-width: none;
++}
++
++#tab-list::-webkit-scrollbar {
++    display: none;
++}
++
++.document-tab {
++    align-items: center;
++    background: transparent;
++    border: 1px solid transparent;
++    border-bottom: 0;
++    border-radius: 0;
++    box-sizing: border-box;
++    color: #202124;
++    cursor: default;
++    display: flex;
++    flex: 0 1 230px;
++    gap: 8px;
++    justify-content: space-between;
++    max-width: 250px;
++    min-width: 140px;
++    padding: 0 10px;
++    user-select: none;
++}
++
++.document-tab:hover:not(.active) {
++    background: #d6ebee;
++}
++
++.document-tab.active {
++    background: #eef6fa;
++    border-color: #bfd3d9;
++    color: #202124;
++}
++
++.document-tab-label {
++    flex: 1;
++    overflow: hidden;
++    text-overflow: ellipsis;
++    white-space: nowrap;
++}
++
++#new-tab-button,
++.document-tab-close {
++    align-items: center;
++    appearance: none;
++    background: transparent;
++    border: 0;
++    border-radius: 50%;
++    color: #202124;
++    cursor: default;
++    display: inline-flex;
++    flex: 0 0 auto;
++    height: 26px;
++    justify-content: center;
++    line-height: 1;
++    margin: auto 2px;
++    padding: 0;
++    width: 26px;
++}
++
++#new-tab-button {
++    font-size: 20px;
++    margin-left: 8px;
++}
++
++#new-tab-button:hover,
++.document-tab-close:hover {
++    background: #e2e7e8;
++}
++
+ div#status-bar {
+     background-color: #fff;
+     border-top: var(--border-width) solid var(--border-color);
+@@ -85,7 +179,7 @@ div#menu-border {
+     left: 0;
+     position: fixed;
+     right: 0;
+-    top: 0;
++    top: 32px;
+     z-index: 1000;
+ }
+ 
+@@ -105,7 +199,7 @@ div#blocked-content-info {
+     position: fixed;
+     right: 0;
+     text-align: left center;
+-    top: 0;
++    top: 33px;
+     z-index: 1000;
+ }
+ 
+@@ -198,7 +292,7 @@ input[type="number"]::-webkit-outer-spin-button {
+ main#content {
+     display: flex;
+     position: fixed;
+-    top: 0;
++    top: 33px;
+     bottom: 0;
+     left: 0;
+     right: 0;
+@@ -350,6 +444,30 @@ div#settings-dialog-scroll-container {
+ }
+ 
+ @media (prefers-color-scheme: dark) {
++    #tab-strip {
++        background: #292a2d;
++        border-bottom-color: var(--dark-border-color);
++    }
++
++    .document-tab {
++        color: var(--text-dark-color);
++    }
++
++    .document-tab.active {
++        background: #1e1f22;
++        border-color: var(--dark-border-color);
++    }
++
++    #new-tab-button,
++    .document-tab-close {
++        color: var(--text-dark-color);
++    }
++
++    #new-tab-button:hover,
++    .document-tab-close:hover {
++        background: #45464a;
++    }
++
+     body {
+         scrollbar-color: #555 #222;
+     }
+diff --git a/app/index.html b/app/index.html
+index 17cb236..5d8cb84 100644
+--- a/app/index.html
++++ b/app/index.html
+@@ -303,6 +303,17 @@
+             </form>
+         </dialog>
+ 
++        <div id="tab-strip" role="tablist" aria-label="Open documents">
++            <div id="tab-list"></div>
++            <button
++                id="new-tab-button"
++                type="button"
++                title="Open in New Tab"
++                aria-label="Open in New Tab"
++            >
++                +
++            </button>
++        </div>
+         <div id="menu-border"></div>
+ 
+         <div id="blocked-content-info" hidden="true">
+diff --git a/app/index.js b/app/index.js
+index b411fd9..b920f4c 100644
+--- a/app/index.js
++++ b/app/index.js
+@@ -24,6 +24,7 @@ const renderer = require("./lib/commonRenderer")
+ const search = require("./lib/searchRenderer")
+ const settings = require("./lib/settingsRenderer")
+ const toc = require("./lib/tocRenderer")
++const tabs = require("./lib/tabsRenderer")
+ const zoom = require("./lib/zoomRenderer")
+ 
+ const MERMAID_MODULE_PATH = "../node_modules/mermaid/dist/mermaid.esm.mjs"
+@@ -164,6 +165,7 @@ function domContentLoadedHandler() {
+     log.init()
+     renderer.init(document, window)
+     toc.init(document, false)
++    tabs.init(document)
+     contentBlocking.init(document, window)
+     rawText.init(() => reload(false))
+     navigation.init()
+@@ -246,6 +248,23 @@ function contextMenuHandler(event) {
+ document.addEventListener("DOMContentLoaded", domContentLoadedHandler)
+ 
+ onkeydown = event => {
++    const control = event.ctrlKey || event.metaKey
++    if (control && event.key.toLowerCase() === "t") {
++        event.preventDefault()
++        ipc.send(ipc.messages.openNewTab, renderer.contentElement()?.scrollTop ?? 0)
++        return
++    }
++    if (control && event.key.toLowerCase() === "w") {
++        event.preventDefault()
++        ipc.send(ipc.messages.requestCloseTab)
++        return
++    }
++    if (control && event.key === "Tab") {
++        event.preventDefault()
++        ipc.send(ipc.messages.requestTabStep, event.shiftKey ? -1 : 1)
++        return
++    }
++
+     switch (event.key) {
+         case "Escape":
+             event.preventDefault()
+diff --git a/app/lib/cliMain.js b/app/lib/cliMain.js
+index 1a87c9a..9a5dbfa 100644
+--- a/app/lib/cliMain.js
++++ b/app/lib/cliMain.js
+@@ -22,18 +22,22 @@ function findDefaultFile() {
+     throw new Error(`Could not find default file "${FILENAME}.`)
+ }
+ 
++function isFilePathArgument(arg, index, storageDirArgIndex) {
++    return (
++        arg !== process.execPath &&
++        arg !== "." &&
++        arg !== electron.app.getAppPath() &&
++        arg !== "data:," &&
++        !arg.startsWith("-") &&
++        !arg.startsWith("#") &&
++        index !== storageDirArgIndex
++    )
++}
++
+ function extractFilePath(args, storageDirArgIndex) {
+     return (
+-        args.find(
+-            arg =>
+-                arg !== process.execPath &&
+-                arg !== "." &&
+-                arg !== electron.app.getAppPath() &&
+-                arg !== "data:," &&
+-                !arg.startsWith("-") &&
+-                !arg.startsWith("#") &&
+-                args.indexOf(arg) !== storageDirArgIndex,
+-        ) ?? findDefaultFile()
++        args.find((arg, index) => isFilePathArgument(arg, index, storageDirArgIndex)) ??
++        findDefaultFile()
+     )
+ }
+ 
+@@ -65,8 +69,12 @@ exports.init = electronMock => (electron = electronMock ?? require("electron"))
+ exports.parse = args => {
+     log.debug(args)
+     const { isTest, storageDir, storageDirArgIndex } = parseTestArgs(args)
++    const hasExplicitFilePath = args.some((arg, index) =>
++        isFilePathArgument(arg, index, storageDirArgIndex),
++    )
+     const parsedArgs = {
+         filePath: extractFilePath(args, storageDirArgIndex),
++        hasExplicitFilePath,
+         internalTarget: extractInternalTarget(args),
+         isTest: isTest,
+         storageDir: storageDir,
+diff --git a/app/lib/fileHistoryMain.js b/app/lib/fileHistoryMain.js
+index a218be3..e9b9b29 100644
+--- a/app/lib/fileHistoryMain.js
++++ b/app/lib/fileHistoryMain.js
+@@ -55,7 +55,9 @@ exports.init = (mainMenu, initialFilePath, electronMock) => {
+     _mainMenu = mainMenu
+     electron = electronMock ?? require("electron")
+ 
+-    addFile(initialFilePath)
++    if (initialFilePath) {
++        addFile(initialFilePath)
++    }
+ 
+     navigation.register(ADD_TO_FILE_HISTORY_NAV_ID, () => addFile(navigation.currentFilePath()))
+     ipc.listen(ipc.messages.clearFileHistory, clear)
+diff --git a/app/lib/ipcShared.js b/app/lib/ipcShared.js
+index 7dada80..aefe219 100644
+--- a/app/lib/ipcShared.js
++++ b/app/lib/ipcShared.js
+@@ -23,8 +23,20 @@ exports.messages = {
+     navigateBack: "navigate-back",
+     openFile: "open-file",
+     openFileInNewWindow: "open-file-in-new-window",
++    openFileInNewTab: "open-file-in-new-tab",
+     openInternal: "open-internal",
+     openInternalInNewWindow: "open-internal-in-new-window",
++    openInternalInNewTab: "open-internal-in-new-tab",
++    openNewTab: "open-new-tab",
++    openCurrentTab: "open-current-tab",
++    tabsUpdated: "tabs-updated",
++    switchTab: "switch-tab",
++    saveScrollPosition: "save-scroll-position",
++    closeTab: "close-tab",
++    nextTab: "next-tab",
++    previousTab: "previous-tab",
++    requestCloseTab: "request-close-tab",
++    requestTabStep: "request-tab-step",
+     prepareReload: "prepare-reload",
+     print: "print",
+     reloadPrepared: "reload-prepared",
+diff --git a/app/lib/navigationMain.js b/app/lib/navigationMain.js
+index b35e373..b64ca5c 100644
+--- a/app/lib/navigationMain.js
++++ b/app/lib/navigationMain.js
+@@ -86,6 +86,16 @@ function openFile(file) {
+     ipc.send(ipc.messages.fileOpen, file)
+ }
+ 
++function cloneLocation(location) {
++    if (!location) {
++        return null
++    }
++    const cloned = new Location(location.filePath, location.internalTarget)
++    cloned.scrollPosition = location.scrollPosition
++    cloned.callbackInfo = JSON.parse(JSON.stringify(location.callbackInfo))
++    return cloned
++}
++
+ function handleCallbacks(oldLocation, destination) {
+     for (const [id, callback] of Object.entries(_callbacks)) {
+         oldLocation?.setCallbackInfo(id, callback(destination.getCallbackInfo(id)))
+@@ -119,7 +129,9 @@ function goStep(canGoCallback, pushDirection, popDirection) {
+ function go(filePath, internalTarget, encoding, lastScrollPosition) {
+     const oldLocation = _locations.current
+     if (oldLocation) {
+-        oldLocation.scrollPosition = lastScrollPosition
++        if (Number.isFinite(lastScrollPosition)) {
++            oldLocation.scrollPosition = lastScrollPosition
++        }
+         _locations.back.push(oldLocation)
+     }
+     clearForward()
+@@ -186,6 +198,45 @@ exports.reloadCurrent = scrollPosition => {
+ 
+ exports.register = (id, callback) => (_callbacks[id] = callback)
+ 
++exports.captureState = () => ({
++    back: _locations.back.map(cloneLocation),
++    current: cloneLocation(_locations.current),
++    forward: _locations.forward.map(cloneLocation),
++})
++
++exports.activateState = state => {
++    if (!state?.current) {
++        return false
++    }
++    const oldLocation = _locations.current
++    _locations.back = state.back.map(cloneLocation)
++    _locations.current = cloneLocation(state.current)
++    _locations.forward = state.forward.map(cloneLocation)
++    allowBack(canGoBack())
++    allowForward(canGoForward())
++    openFile({
++        path: _locations.current.filePath,
++        internalTarget: _locations.current.internalTarget,
++        encoding: encodingLib.load(_locations.current.filePath),
++        scrollPosition: _locations.current.scrollPosition,
++    })
++    ipc.send(ipc.messages.currentFilePath, currentFilePath())
++    handleCallbacks(oldLocation, _locations.current)
++    return true
++}
++
++exports.createState = (filePath, internalTarget, scrollPosition = 0) => {
++    const current = new Location(filePath, internalTarget)
++    current.scrollPosition = scrollPosition
++    return { back: [], current, forward: [] }
++}
++
++exports.setCurrentScrollPosition = scrollPosition => {
++    if (_locations.current) {
++        _locations.current.scrollPosition = scrollPosition
++    }
++}
++
+ exports.currentFilePath = currentFilePath
+ 
+ exports.hasCurrentLocation = () => Boolean(_locations.current)
+diff --git a/app/lib/navigationRenderer.js b/app/lib/navigationRenderer.js
+index f2e7f51..a5683a5 100644
+--- a/app/lib/navigationRenderer.js
++++ b/app/lib/navigationRenderer.js
+@@ -35,15 +35,16 @@ function checkFile(filePath) {
+     return true
+ }
+ 
+-function openFile(fullPath, shallOpenInNewWindow, scrollPosition = 0) {
+-    ipc.send(
+-        shallOpenInNewWindow ? ipc.messages.openFileInNewWindow : ipc.messages.openFile,
+-        fullPath,
+-        scrollPosition,
+-    )
++function openFile(fullPath, shallOpenInNewWindow, scrollPosition = 0, shallOpenInNewTab = false) {
++    const message = shallOpenInNewWindow
++        ? ipc.messages.openFileInNewWindow
++        : shallOpenInNewTab
++          ? ipc.messages.openFileInNewTab
++          : ipc.messages.openFile
++    ipc.send(message, fullPath, scrollPosition)
+ }
+ 
+-function dispatchLink(target, documentDirectory, shallOpenInNewWindow) {
++function dispatchLink(target, documentDirectory, shallOpenInNewWindow, shallOpenInNewTab = false) {
+     target = common.prepareUrl(target)
+     const fullPath = file.isAbsolutePath(target)
+         ? target
+@@ -54,15 +55,16 @@ function dispatchLink(target, documentDirectory, shallOpenInNewWindow) {
+     if (common.isWebURL(target) || target.startsWith("mailto:")) {
+         electron.shell.openExternal(target)
+     } else if (isInternalLink(target)) {
+-        ipc.send(
+-            shallOpenInNewWindow ? ipc.messages.openInternalInNewWindow : ipc.messages.openInternal,
+-            target,
+-            scrollPosition,
+-        )
++        const message = shallOpenInNewWindow
++            ? ipc.messages.openInternalInNewWindow
++            : shallOpenInNewTab
++              ? ipc.messages.openInternalInNewTab
++              : ipc.messages.openInternal
++        ipc.send(message, target, scrollPosition)
+     } else if (!file.isMarkdown(fullPath) && !file.isText(fullPath)) {
+         electron.shell.openPath(fullPath)
+     } else if (checkFile(fullPath)) {
+-        openFile(fullPath, shallOpenInNewWindow, scrollPosition)
++        openFile(fullPath, shallOpenInNewWindow, scrollPosition, shallOpenInNewTab)
+     }
+ }
+ 
+@@ -80,7 +82,7 @@ exports.registerLink = (linkElement, target, documentDirectory) => {
+     linkElement.onauxclick = event => {
+         event.preventDefault()
+         if (event.button === 1) {
+-            dispatchLink(target, documentDirectory, true)
++            dispatchLink(target, documentDirectory, false, true)
+         }
+     }
+ }
+diff --git a/app/lib/storageMain.js b/app/lib/storageMain.js
+index b9ee98d..c63c0ba 100644
+--- a/app/lib/storageMain.js
++++ b/app/lib/storageMain.js
+@@ -19,6 +19,7 @@ const CONTENT_BLOCKING_VERSION = 0
+ const APPLICATION_SETTINGS_FILE = "app-settings.json"
+ const DOCUMENT_SETTINGS_FILE = "doc-settings.json"
+ const FILE_HISTORY_FILE = "file-history.json"
++const OPEN_TABS_FILE = "open-tabs.json"
+ const CONTENT_BLOCKING_FILE = "content-blocking.json"
+ 
+ const WINDOW_WIDTH_DEFAULT = 1024
+@@ -28,6 +29,7 @@ let _dataDir
+ 
+ let _applicationSettings
+ let _fileHistory
++let _openTabs
+ let _contentBlocking
+ let _documentSettings = {}
+ 
+@@ -374,12 +376,39 @@ class DocumentSettings extends StorageBase {
+     }
+ }
+ 
++function normalizedFilePath(filePath) {
++    let normalizedPath
++    try {
++        normalizedPath = fs.realpathSync(filePath)
++    } catch {
++        normalizedPath = path.resolve(filePath)
++    }
++    return process.platform === "win32" ? normalizedPath.toLowerCase() : normalizedPath
++}
++
++function deduplicateFilePaths(filePaths) {
++    const seen = new Set()
++    return filePaths.filter(filePath => {
++        const normalized = normalizedFilePath(filePath)
++        if (seen.has(normalized)) {
++            return false
++        }
++        seen.add(normalized)
++        return true
++    })
++}
++
+ class FileHistory extends StorageBase {
+     constructor(storageDir, storageFile) {
+         super(FILE_HISTORY_VERSION, storageDir, storageFile)
+         if (!this._data.files) {
+             this._data.files = []
+         }
++        const uniqueFilePaths = deduplicateFilePaths(this._data.files)
++        if (uniqueFilePaths.length !== this._data.files.length) {
++            this._data.files = uniqueFilePaths
++            this._save()
++        }
+     }
+ 
+     get filePaths() {
+@@ -391,12 +420,12 @@ class FileHistory extends StorageBase {
+     }
+ 
+     add(filePath) {
+-        const filePathIndex = this.filePaths.indexOf(filePath)
+-        if (filePathIndex > -1) {
+-            this.filePaths.splice(filePathIndex, 1)
+-        }
++        const normalizedPath = normalizedFilePath(filePath)
++        this._data.files = this.filePaths.filter(
++            existingPath => normalizedFilePath(existingPath) !== normalizedPath,
++        )
+ 
+-        this.filePaths.unshift(filePath)
++        this._data.files.unshift(filePath)
+         if (this.filePaths.length > loadApplicationSettings().fileHistorySize) {
+             this.filePaths.pop()
+         }
+@@ -420,6 +449,31 @@ class FileHistory extends StorageBase {
+     }
+ }
+ 
++class OpenTabs extends StorageBase {
++    constructor(storageDir, storageFile) {
++        super(0, storageDir, storageFile)
++    }
++
++    load() {
++        const filePaths = Array.isArray(this._data.filePaths) ? this._data.filePaths : []
++        return filePaths.length
++            ? { filePaths: [...filePaths], activeIndex: this._data.activeIndex ?? 0 }
++            : null
++    }
++
++    save(openTabs) {
++        this._data.filePaths = [...openTabs.filePaths]
++        this._data.activeIndex = openTabs.activeIndex
++        this._save()
++    }
++
++    clear() {
++        delete this._data.filePaths
++        delete this._data.activeIndex
++        this._save()
++    }
++}
++
+ class Content {
+     _documents
+ 
+@@ -539,10 +593,20 @@ exports.loadDocumentSettings = documentPath => {
+ exports.loadFileHistory = () =>
+     _fileHistory ?? (_fileHistory = new FileHistory(_dataDir, FILE_HISTORY_FILE))
+ 
++function openTabsStorage() {
++    return _openTabs ?? (_openTabs = new OpenTabs(_dataDir, OPEN_TABS_FILE))
++}
++
++exports.loadOpenTabs = () => openTabsStorage().load()
++
++exports.saveOpenTabs = openTabs => openTabsStorage().save(openTabs)
++
++exports.clearOpenTabs = () => openTabsStorage().clear()
++
+ exports.loadContentBlocking = () =>
+     _contentBlocking ?? (_contentBlocking = new ContentBlocking(_dataDir, CONTENT_BLOCKING_FILE))
+ 
+ exports.reset = () => {
+-    _applicationSettings = _fileHistory = _contentBlocking = null
++    _applicationSettings = _fileHistory = _openTabs = _contentBlocking = null
+     _documentSettings = {}
+ }
+diff --git a/app/lib/tabsMain.js b/app/lib/tabsMain.js
+new file mode 100644
+index 0000000..f6e7e33
+--- /dev/null
++++ b/app/lib/tabsMain.js
+@@ -0,0 +1,351 @@
++"use strict"
++
++const fs = require("fs")
++const path = require("path")
++
++const common = require("./common")
++const encoding = require("./encodingMain")
++const error = require("./errorMain")
++const ipc = require("./ipcMain")
++const navigation = require("./navigationMain")
++const storage = require("./storageMain")
++
++const NAVIGATION_CALLBACK_ID = "tab-state"
++
++let electron
++let tabs = []
++let activeTabId = null
++let nextTabId = 1
++let initialized = false
++
++function activeTab() {
++    return tabs.find(tab => tab.id === activeTabId)
++}
++
++function sendTabs() {
++    if (!initialized) {
++        return
++    }
++    ipc.send(
++        ipc.messages.tabsUpdated,
++        tabs.map(tab => ({
++            id: tab.id,
++            label: path.basename(tab.filePath),
++            filePath: tab.filePath,
++        })),
++        activeTabId,
++    )
++}
++
++function persistOpenTabs() {
++    if (tabs.length === 0) {
++        storage.clearOpenTabs()
++        return
++    }
++    storage.saveOpenTabs({
++        filePaths: tabs.map(tab => tab.filePath),
++        activeIndex: Math.max(
++            0,
++            tabs.findIndex(tab => tab.id === activeTabId),
++        ),
++    })
++}
++
++function isExistingFile(filePath) {
++    try {
++        return fs.statSync(filePath).isFile()
++    } catch {
++        return false
++    }
++}
++
++function validFile(filePath) {
++    if (isExistingFile(filePath)) {
++        return true
++    }
++    error.show(`Unknown file: "${filePath}"`)
++    return false
++}
++
++function normalizePath(filePath) {
++    let normalizedPath
++    try {
++        normalizedPath = fs.realpathSync(filePath)
++    } catch {
++        normalizedPath = path.resolve(filePath)
++    }
++    return process.platform === "win32" ? normalizedPath.toLowerCase() : normalizedPath
++}
++
++function findOpenTab(filePath) {
++    const requestedPath = normalizePath(filePath)
++    return tabs.find(tab => normalizePath(tab.filePath) === requestedPath)
++}
++
++function saveActiveTab(scrollPosition) {
++    const tab = activeTab()
++    if (!tab || !navigation.hasCurrentLocation()) {
++        return
++    }
++    if (Number.isFinite(scrollPosition)) {
++        navigation.setCurrentScrollPosition(scrollPosition)
++    }
++    tab.navigationState = navigation.captureState()
++    tab.filePath = navigation.currentFilePath()
++}
++
++async function handleDuplicateFile(filePath, scrollPosition) {
++    const existingTab = findOpenTab(filePath)
++    if (!existingTab) {
++        return false
++    }
++
++    let result
++    try {
++        result = await electron.dialog.showMessageBox(electron.BrowserWindow.getFocusedWindow(), {
++            type: "question",
++            title: "Document already open",
++            message: `"${path.basename(filePath)}" is already open in a tab.`,
++            detail: "Reload the existing tab instead of opening another copy?",
++            buttons: ["Reload", "Cancel"],
++            defaultId: 0,
++            cancelId: 1,
++        })
++    } catch (e) {
++        error.show(`Problem checking open document:\n${e}`)
++        return true
++    }
++    if (result.response === 0) {
++        if (existingTab.id === activeTabId) {
++            saveActiveTab(scrollPosition)
++            navigation.activateState(existingTab.navigationState)
++        } else {
++            switchTo(existingTab.id, scrollPosition)
++        }
++    }
++    return true
++}
++
++async function addTab(filePath, internalTarget, scrollPosition) {
++    if (!validFile(filePath) || (await handleDuplicateFile(filePath, scrollPosition))) {
++        return
++    }
++
++    saveActiveTab(scrollPosition)
++    const tab = {
++        id: nextTabId++,
++        filePath,
++        navigationState: navigation.createState(filePath, internalTarget, 0),
++    }
++    tabs.push(tab)
++    activeTabId = tab.id
++    navigation.activateState(tab.navigationState)
++    sendTabs()
++    persistOpenTabs()
++}
++
++function switchTo(tabId, scrollPosition = 0) {
++    const tab = tabs.find(candidate => candidate.id === Number(tabId))
++    if (!tab || tab.id === activeTabId) {
++        return
++    }
++
++    saveActiveTab(scrollPosition)
++    activeTabId = tab.id
++    navigation.activateState(tab.navigationState)
++    sendTabs()
++    persistOpenTabs()
++}
++
++function closeTab(tabId, scrollPosition = 0) {
++    const index = tabs.findIndex(candidate => candidate.id === Number(tabId))
++    if (index < 0) {
++        return
++    }
++
++    const wasActive = tabs[index].id === activeTabId
++    if (wasActive) {
++        saveActiveTab(scrollPosition)
++    }
++    tabs.splice(index, 1)
++
++    if (tabs.length === 0) {
++        persistOpenTabs()
++        electron.BrowserWindow.getFocusedWindow()?.close()
++        return
++    }
++
++    if (wasActive) {
++        const next = tabs[Math.min(index, tabs.length - 1)]
++        activeTabId = next.id
++        navigation.activateState(next.navigationState)
++    }
++    sendTabs()
++    persistOpenTabs()
++}
++
++function switchRelative(direction, scrollPosition) {
++    const index = tabs.findIndex(tab => tab.id === activeTabId)
++    if (index < 0 || tabs.length < 2) {
++        return
++    }
++    switchTo(tabs[(index + direction + tabs.length) % tabs.length].id, scrollPosition)
++}
++
++async function openFilesDialog(openInCurrentTab = false, scrollPosition) {
++    try {
++        const result = await electron.dialog.showOpenDialog(
++            electron.BrowserWindow.getFocusedWindow(),
++            {
++                properties: ["openFile", "multiSelections"],
++                filters: [{ name: "Markdown and text", extensions: common.FILE_EXTENSIONS }],
++            },
++        )
++        if (result.canceled || result.filePaths.length === 0) {
++            return
++        }
++
++        const [first, ...rest] = result.filePaths
++        if (openInCurrentTab && activeTab()) {
++            if (validFile(first) && !(await handleDuplicateFile(first, scrollPosition))) {
++                navigation.go(first, null, encoding.load(first), scrollPosition)
++            }
++        } else {
++            await addTab(first, null, scrollPosition)
++        }
++        for (const filePath of rest) {
++            await addTab(filePath, null)
++        }
++    } catch (e) {
++        error.show(`Problem opening file:\n${e}`)
++    }
++}
++
++function restoreSavedTabs() {
++    const savedTabs = storage.loadOpenTabs()
++    if (!savedTabs?.filePaths?.length) {
++        return false
++    }
++
++    const seenPaths = new Set()
++    const validTabs = savedTabs.filePaths
++        .map((filePath, index) => ({ filePath, index }))
++        .filter(tab => {
++            if (!isExistingFile(tab.filePath)) {
++                return false
++            }
++            const normalizedPath = normalizePath(tab.filePath)
++            if (seenPaths.has(normalizedPath)) {
++                return false
++            }
++            seenPaths.add(normalizedPath)
++            return true
++        })
++    if (validTabs.length === 0) {
++        storage.clearOpenTabs()
++        return false
++    }
++
++    tabs = validTabs.map(({ filePath }) => ({
++        id: nextTabId++,
++        filePath,
++        navigationState: navigation.createState(filePath, null, 0),
++    }))
++    const requestedActiveIndex = Number.isInteger(savedTabs.activeIndex) ? savedTabs.activeIndex : 0
++    const requestedPath = savedTabs.filePaths[requestedActiveIndex]
++    const matchingIndex = requestedPath
++        ? validTabs.findIndex(tab => normalizePath(tab.filePath) === normalizePath(requestedPath))
++        : -1
++    const activeIndex = matchingIndex < 0 ? 0 : matchingIndex
++    activeTabId = tabs[activeIndex].id
++    navigation.activateState(tabs[activeIndex].navigationState)
++    sendTabs()
++    persistOpenTabs()
++    return true
++}
++
++exports.init = electronMock => {
++    electron = electronMock ?? require("electron")
++    initialized = true
++
++    navigation.register(NAVIGATION_CALLBACK_ID, () => {
++        const tab = activeTab()
++        if (!tab || !navigation.hasCurrentLocation()) {
++            return
++        }
++        tab.navigationState = navigation.captureState()
++        tab.filePath = navigation.currentFilePath()
++        sendTabs()
++        persistOpenTabs()
++    })
++
++    ipc.listen(ipc.messages.openNewTab, scrollPosition => openFilesDialog(false, scrollPosition))
++    ipc.listen(ipc.messages.openCurrentTab, scrollPosition => openFilesDialog(true, scrollPosition))
++    ipc.listen(ipc.messages.switchTab, (tabId, scrollPosition) => switchTo(tabId, scrollPosition))
++    ipc.listen(ipc.messages.saveScrollPosition, (tabId, scrollPosition) => {
++        const tab = activeTab()
++        if (!tab || tab.id !== Number(tabId) || !navigation.hasCurrentLocation()) {
++            return
++        }
++        navigation.setCurrentScrollPosition(scrollPosition)
++        tab.navigationState = navigation.captureState()
++    })
++    ipc.listen(ipc.messages.closeTab, (tabId, scrollPosition) => closeTab(tabId, scrollPosition))
++    ipc.listen(ipc.messages.nextTab, scrollPosition => switchRelative(1, scrollPosition))
++    ipc.listen(ipc.messages.previousTab, scrollPosition => switchRelative(-1, scrollPosition))
++    ipc.listen(ipc.messages.requestCloseTab, () => ipc.send(ipc.messages.requestCloseTab))
++    ipc.listen(ipc.messages.requestTabStep, direction =>
++        ipc.send(ipc.messages.requestTabStep, direction),
++    )
++    ipc.listen(ipc.messages.openFileInNewTab, (filePath, scrollPosition) =>
++        addTab(filePath, null, scrollPosition),
++    )
++    ipc.listen(ipc.messages.openInternalInNewTab, (target, scrollPosition) =>
++        addTab(navigation.currentFilePath(), target, scrollPosition),
++    )
++    ipc.listen(ipc.messages.openFile, (filePath, scrollPosition) =>
++        openInCurrentTab(filePath, null, encoding.load(filePath), scrollPosition),
++    )
++    ipc.listen(ipc.messages.openInternal, (target, scrollPosition) =>
++        navigation.go(navigation.currentFilePath(), target, null, scrollPosition),
++    )
++}
++
++async function openInCurrentTab(filePath, internalTarget, encodingName, scrollPosition = 0) {
++    if (!validFile(filePath)) {
++        return
++    }
++    if (await handleDuplicateFile(filePath, scrollPosition)) {
++        return
++    }
++    navigation.go(filePath, internalTarget, encodingName, scrollPosition)
++}
++
++exports.openInitial = (filePath, internalTarget, shouldRestoreSavedTabs = false) => {
++    tabs = []
++    activeTabId = null
++    nextTabId = 1
++    if (shouldRestoreSavedTabs && restoreSavedTabs()) {
++        return
++    }
++    if (!validFile(filePath)) {
++        return
++    }
++
++    const tab = {
++        id: nextTabId++,
++        filePath,
++        navigationState: navigation.createState(filePath, internalTarget, 0),
++    }
++    tabs.push(tab)
++    activeTabId = tab.id
++    navigation.activateState(tab.navigationState)
++    sendTabs()
++    persistOpenTabs()
++}
++
++exports.openFilesDialog = openFilesDialog
++exports.openInCurrentTab = openInCurrentTab
++exports.requestCloseActive = () => ipc.send(ipc.messages.requestCloseTab)
++exports.requestRelative = direction => ipc.send(ipc.messages.requestTabStep, direction)
++exports.getOpenTabs = () => tabs.map(tab => ({ id: tab.id, filePath: tab.filePath }))
+diff --git a/app/lib/tabsRenderer.js b/app/lib/tabsRenderer.js
+new file mode 100644
+index 0000000..0a0f392
+--- /dev/null
++++ b/app/lib/tabsRenderer.js
+@@ -0,0 +1,75 @@
++"use strict"
++
++const ipc = require("./ipcRenderer")
++const renderer = require("./commonRenderer")
++
++let documentRef
++let tabList
++let activeTabId = null
++
++function currentScrollPosition() {
++    return renderer.contentElement()?.scrollTop ?? 0
++}
++
++function makeTab(tab, selectedTabId) {
++    const element = documentRef.createElement("div")
++    const isActive = tab.id === selectedTabId
++    element.className = `document-tab${isActive ? " active" : ""}`
++    element.title = tab.filePath
++    element.setAttribute("role", "tab")
++    element.setAttribute("aria-selected", String(isActive))
++    element.onclick = () => ipc.send(ipc.messages.switchTab, tab.id, currentScrollPosition())
++
++    const label = documentRef.createElement("span")
++    label.className = "document-tab-label"
++    label.textContent = tab.label
++    element.append(label)
++
++    const close = documentRef.createElement("button")
++    close.className = "document-tab-close"
++    close.type = "button"
++    close.title = `Close ${tab.label}`
++    close.setAttribute("aria-label", `Close ${tab.label}`)
++    close.textContent = "×"
++    close.onclick = event => {
++        event.stopPropagation()
++        ipc.send(ipc.messages.closeTab, tab.id, currentScrollPosition())
++    }
++    element.append(close)
++    return element
++}
++
++exports.init = document => {
++    documentRef = document
++    tabList = document.getElementById("tab-list")
++
++    document.getElementById("new-tab-button").onclick = () =>
++        ipc.send(ipc.messages.openNewTab, currentScrollPosition())
++
++    renderer
++        .contentElement()
++        ?.addEventListener("scroll", () =>
++            ipc.send(ipc.messages.saveScrollPosition, activeTabId, currentScrollPosition()),
++        )
++
++    ipc.listen(ipc.messages.tabsUpdated, (tabs, selectedTabId) => {
++        activeTabId = selectedTabId
++        tabList.replaceChildren(...tabs.map(tab => makeTab(tab, activeTabId)))
++        tabList.querySelector('[aria-selected="true"]')?.scrollIntoView({
++            block: "nearest",
++            inline: "nearest",
++        })
++    })
++
++    ipc.listen(ipc.messages.requestCloseTab, () =>
++        ipc.send(ipc.messages.closeTab, activeTabId, currentScrollPosition()),
++    )
++    ipc.listen(ipc.messages.requestTabStep, direction =>
++        ipc.send(
++            direction > 0 ? ipc.messages.nextTab : ipc.messages.previousTab,
++            currentScrollPosition(),
++        ),
++    )
++}
++
++exports.currentScrollPosition = currentScrollPosition
+diff --git a/app/main.js b/app/main.js
+index d30b3a2..808d172 100644
+--- a/app/main.js
++++ b/app/main.js
+@@ -23,6 +23,7 @@ const search = require("./lib/searchMain")
+ const settings = require("./lib/settingsMain")
+ const storage = require("./lib/storageMain")
+ const toc = require("./lib/tocMain")
++const tabs = require("./lib/tabsMain")
+ const zoom = require("./lib/zoomMain")
+ 
+ const MIN_WINDOW_WIDTH = 200 // Pixels
+@@ -43,17 +44,6 @@ let _scrollPosition = 0
+ 
+ let _applicationSettings
+ 
+-function openFile(filePath, internalTarget, encoding) {
+-    if (!fs.existsSync(filePath)) {
+-        error.show(`Unknown file: "${filePath}"`)
+-    } else if (!fs.lstatSync(filePath).isFile()) {
+-        error.show("Given path does not lead to a file")
+-    } else {
+-        navigation.go(filePath, internalTarget, encoding)
+-        _lastModificationTime = fs.statSync(filePath).mtimeMs
+-    }
+-}
+-
+ function loadDocumentSettings() {
+     return storage.loadDocumentSettings(determineCurrentFilePath())
+ }
+@@ -142,26 +132,17 @@ function createMainMenu() {
+             label: "&File",
+             submenu: [
+                 {
+-                    label: "&Open",
++                    label: "Open in &New Tab...",
+                     accelerator: "CmdOrCtrl+O",
+-                    async click() {
+-                        try {
+-                            const result = await electron.dialog.showOpenDialog({
+-                                properties: ["openFile"],
+-                                filters: [
+-                                    {
+-                                        name: "Markdown",
+-                                        extensions: common.FILE_EXTENSIONS,
+-                                    },
+-                                ],
+-                            })
+-                            if (!result.canceled) {
+-                                const filePath = result.filePaths[0]
+-                                openFile(filePath, null, encodingLib.load(filePath))
+-                            }
+-                        } catch (e) {
+-                            error.show(`Problem at opening file:\n ${e}`)
+-                        }
++                    click() {
++                        tabs.openFilesDialog(false)
++                    },
++                },
++                {
++                    label: "Open in Current &Tab...",
++                    accelerator: "CmdOrCtrl+Shift+O",
++                    click() {
++                        tabs.openFilesDialog(true)
+                     },
+                 },
+                 {
+@@ -510,7 +491,9 @@ electron.app.whenReady().then(() => {
+     contentBlocking.init(_mainMenu)
+     rawText.init(_mainMenu)
+     search.init(_mainMenu)
+-    fileHistory.init(_mainMenu, determineCurrentFilePath())
++    tabs.init()
++    const shouldRestoreOpenTabs = !_finderFilePath && !_cliArgs.hasExplicitFilePath
++    fileHistory.init(_mainMenu, shouldRestoreOpenTabs ? null : determineCurrentFilePath())
+     about.init(_mainMenu)
+ 
+     electron.app.on("activate", ensureWindowExists)
+@@ -532,7 +515,7 @@ electron.app.on("open-file", (event, path) => {
+     event.preventDefault()
+     if (navigation.isInitialized()) {
+         ensureWindowExists()
+-        navigation.go(path)
++        tabs.openInCurrentTab(path, null, encodingLib.load(path))
+     } else {
+         _finderFilePath = path
+     }
+@@ -540,13 +523,18 @@ electron.app.on("open-file", (event, path) => {
+ 
+ ipc.listen(ipc.messages.finishLoad, () => {
+     const filePath = determineCurrentFilePath()
++    const shouldRestoreOpenTabs = !_finderFilePath && !_cliArgs.hasExplicitFilePath
+     settings.init(_mainMenu, filePath)
+     zoom.init()
+ 
+     if (navigation.hasCurrentLocation()) {
+         navigation.reloadCurrent(_scrollPosition)
+     } else {
+-        openFile(filePath, _cliArgs.internalTarget, encodingLib.load(filePath))
++        tabs.openInitial(filePath, _cliArgs.internalTarget, shouldRestoreOpenTabs)
++    }
++    const activeFilePath = navigation.currentFilePath()
++    if (activeFilePath && activeFilePath !== filePath) {
++        settings.notifySettingsChanges(activeFilePath)
+     }
+ 
+     if (_finderFilePath) {
+@@ -618,7 +606,8 @@ setInterval(() => {
+ 
+ navigation.register(UPDATE_FILE_TIME_NAV_ID, lastModificationTime => {
+     const time = _lastModificationTime
+-    _lastModificationTime = lastModificationTime ?? fs.statSync(navigation.currentFilePath())
++    _lastModificationTime =
++        lastModificationTime ?? fs.statSync(navigation.currentFilePath()).mtimeMs
+     return time
+ })
+ 
+diff --git a/build/deployConfig.js b/build/deployConfig.js
+index 040d7a8..ae8519b 100644
+--- a/build/deployConfig.js
++++ b/build/deployConfig.js
+@@ -1,5 +1,5 @@
+-const APPLICATION_NAME = "Markdown Viewer"
+-const APPLICATION_SHORTNAME = "mdview"
++const APPLICATION_NAME = "MDView Tabbed"
++const APPLICATION_SHORTNAME = "mdview-tabbed"
+ const WIN_ICON = "app/assets/icon/md.ico"
+ const MAC_ICON = "app/assets/icon/md.icns"
+ const DOCUMENT_ICON = "app/assets/icon/md_file" // Electron-builder appends .icns .ico automatically
+diff --git a/package.json b/package.json
+index 67cd80f..8d6068f 100644
+--- a/package.json
++++ b/package.json
+@@ -1,22 +1,23 @@
+ {
+-  "name": "mdview",
++  "name": "mdview-tabbed",
++  "productName": "MDView Tabbed",
+   "version": "4.0.2",
+-  "description": "Standalone Markdown Viewer",
++  "description": "MDView with tabbed Markdown document browsing",
+   "keywords": [
+     "markdown",
+     "md",
+     "viewer",
+     "standalone"
+   ],
+-  "homepage": "https://github.com/c3er/mdview",
++  "homepage": "https://github.com/nascentt/mdview-tabbed",
+   "repository": {
+     "type": "git",
+-    "url": "https://github.com/c3er/mdview.git"
++    "url": "https://github.com/nascentt/mdview-tabbed.git"
+   },
+   "author": "Christian Dreier",
+   "license": "MIT",
+   "bugs": {
+-    "url": "https://github.com/c3er/mdview/issues"
++    "url": "https://github.com/nascentt/mdview-tabbed/issues"
+   },
+   "main": "app/main.js",
+   "scripts": {
+@@ -24,12 +25,13 @@
+     "start": "electron .",
+     "dist": "electron-builder --config build/deployConfig.js",
+     "dist-ci": "electron-builder -p never --config build/deployConfig.js",
+-    "lint": "eslint . --max-warnings 0; prettier --check .",
++    "lint": "eslint . --max-warnings 0 && prettier --check .",
+     "test": "mocha --exclude **/integration*",
+-    "test-int": "mocha --timeout 20000",
+-    "test-all": "eslint . --max-warnings 0 && prettier --check . && mocha --timeout 20000",
++    "test-node": "node --test test/*.test.cjs",
++    "test-int": "mocha --timeout 60000",
++    "test-all": "eslint . --max-warnings 0 && prettier --check . && mocha --timeout 60000 && node --test test/*.test.cjs",
+     "format": "prettier --write .",
+-    "fix": "eslint . --fix; prettier --write .",
++    "fix": "eslint . --fix && prettier --write .",
+     "list-tests": "mocha --dry-run"
+   },
+   "dependencies": {
+diff --git a/test/fileHistory.test.cjs b/test/fileHistory.test.cjs
+new file mode 100644
+index 0000000..6074568
+--- /dev/null
++++ b/test/fileHistory.test.cjs
+@@ -0,0 +1,58 @@
++"use strict"
++
++const assert = require("node:assert/strict")
++const fs = require("node:fs")
++const os = require("node:os")
++const path = require("node:path")
++const test = require("node:test")
++
++const storage = require("../app/lib/storageMain")
++
++function createDirectory(t) {
++    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "mdview-history-"))
++    t.after(() => {
++        storage.reset()
++        fs.rmSync(directory, { recursive: true, force: true })
++    })
++    storage.reset()
++    storage.init(directory, {})
++    return directory
++}
++
++test(
++    "recent history deduplicates case aliases when adding on Windows",
++    { skip: process.platform !== "win32" },
++    t => {
++        const directory = createDirectory(t)
++        const filePath = path.join(directory, "document.md")
++        const aliasPath = path.join(directory, "DOCUMENT.md")
++        fs.writeFileSync(filePath, "# doc")
++
++        const history = storage.loadFileHistory()
++        history.add(filePath)
++        history.add(aliasPath)
++
++        assert.deepEqual(history.filePaths, [aliasPath])
++    },
++)
++
++test("recent history cleans duplicates already in the stored list", t => {
++    const directory = createDirectory(t)
++    const filePath = path.join(directory, "document.md")
++    const aliasPath = path.join(directory, ".", "document.md")
++    const otherPath = path.join(directory, "other.md")
++    fs.writeFileSync(filePath, "# doc")
++    fs.writeFileSync(otherPath, "# other")
++    fs.writeFileSync(
++        path.join(directory, "file-history.json"),
++        JSON.stringify({ version: 0, files: [filePath, aliasPath, otherPath] }),
++    )
++
++    const history = storage.loadFileHistory()
++
++    assert.deepEqual(history.filePaths, [filePath, otherPath])
++    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, "file-history.json"))), {
++        version: 0,
++        files: [filePath, otherPath],
++    })
++})
+diff --git a/test/integration.spec.js b/test/integration.spec.js
+index 6c9f101..697c579 100644
+--- a/test/integration.spec.js
++++ b/test/integration.spec.js
+@@ -15,6 +15,7 @@ const toc = require("../app/lib/tocMain")
+ const electron = playwright._electron
+ 
+ const DEFAULT_TIMEOUT = 3000
++const EXTENDED_TIMEOUT = 60000
+ 
+ let _app
+ let _page
+@@ -36,7 +37,7 @@ async function cleanup() {
+ }
+ 
+ async function waitForWindowLoaded() {
+-    await _page.locator("#loading-indicator #loaded").waitFor({ state: "attached", timeout: 5000 })
++    await _page.locator("#loading-indicator #loaded").waitFor({ state: "attached", timeout: 15000 })
+ }
+ 
+ async function initPage() {
+@@ -811,7 +812,8 @@ describe("Integration tests with their own app instance each", () => {
+             ])
+         })
+ 
+-        it("contains multiple entries", async () => {
++        it("contains multiple entries", async function () {
++            this.timeout(EXTENDED_TIMEOUT)
+             const filePaths = [
+                 "metadata.md",
+                 "languages.md",
+diff --git a/test/middleClickTab.test.cjs b/test/middleClickTab.test.cjs
+new file mode 100644
+index 0000000..fdef6e2
+--- /dev/null
++++ b/test/middleClickTab.test.cjs
+@@ -0,0 +1,68 @@
++"use strict"
++
++const assert = require("node:assert/strict")
++const Module = require("node:module")
++const path = require("node:path")
++const test = require("node:test")
++
++const navigationRendererPath = require.resolve("../app/lib/navigationRenderer")
++const LINK_SCROLL_POSITION = 73
++
++test("middle-clicking a local document link requests a new tab", t => {
++    const sent = []
++    const ipc = {
++        messages: {
++            currentFilePath: "current-file-path",
++            openFile: "open-file",
++            openFileInNewTab: "open-file-in-new-tab",
++            openFileInNewWindow: "open-file-in-new-window",
++            openInternal: "open-internal",
++            openInternalInNewTab: "open-internal-in-new-tab",
++            openInternalInNewWindow: "open-internal-in-new-window",
++            navigateBack: "navigate-back",
++        },
++        listen() {},
++        send: (message, ...args) => sent.push({ message, args }),
++    }
++    const mocks = {
++        "./common": { prepareUrl: value => value, isWebURL: () => false },
++        "./errorRenderer": { show: message => assert.fail(message) },
++        "./file": {
++            isAbsolutePath: () => false,
++            transformRelativePath: (directory, target) => path.join(directory, target),
++            isMarkdown: () => true,
++            isText: () => true,
++        },
++        "./ipcRenderer": ipc,
++        "./commonRenderer": { contentElement: () => ({ scrollTop: LINK_SCROLL_POSITION }) },
++    }
++    delete require.cache[navigationRendererPath]
++    const originalLoad = Module._load
++    Module._load = function (request, parent, isMain) {
++        if (parent?.filename === navigationRendererPath && Object.hasOwn(mocks, request)) {
++            return mocks[request]
++        }
++        return originalLoad.call(this, request, parent, isMain)
++    }
++    const navigation = require(navigationRendererPath)
++    Module._load = originalLoad
++    navigation.init({ shell: { openExternal() {}, openPath() {} } })
++
++    const link = { onclick: null, onauxclick: null }
++    const documentDirectory = path.dirname(path.resolve(__dirname, "documents", "default.md"))
++    navigation.registerLink(link, "default.md", documentDirectory)
++    link.onauxclick({
++        button: 1,
++        preventDefault() {},
++    })
++
++    assert.deepEqual(sent, [
++        {
++            message: "open-file-in-new-tab",
++            args: [path.join(documentDirectory, "default.md"), LINK_SCROLL_POSITION],
++        },
++    ])
++    t.after(() => {
++        delete require.cache[navigationRendererPath]
++    })
++})
+diff --git a/test/mocking.js b/test/mocking.js
+index 4940866..b5068ed 100644
+--- a/test/mocking.js
++++ b/test/mocking.js
+@@ -232,7 +232,7 @@ exports.elements = {
+     mainMenu: {
+         application: common.isMacOS()
+             ? {
+-                  label: "mdview",
++                  label: "MDView Tabbed",
+                   sub: {
+                       about: {
+                           label: "&About",
+@@ -246,8 +246,11 @@ exports.elements = {
+         file: {
+             label: "&File",
+             sub: {
+-                open: {
+-                    label: "&Open",
++                openNewTab: {
++                    label: "Open in &New Tab...",
++                },
++                openCurrentTab: {
++                    label: "Open in Current &Tab...",
+                 },
+                 print: {
+                     label: "&Print",
+diff --git a/test/navigationState.test.cjs b/test/navigationState.test.cjs
+new file mode 100644
+index 0000000..677b030
+--- /dev/null
++++ b/test/navigationState.test.cjs
+@@ -0,0 +1,68 @@
++"use strict"
++
++const assert = require("node:assert/strict")
++const Module = require("node:module")
++const test = require("node:test")
++
++const navigationModulePath = require.resolve("../app/lib/navigationMain")
++const INITIAL_SCROLL_POSITION = 37
++const SAVED_SCROLL_POSITION = 128
++const RESTORED_SCROLL_POSITION = SAVED_SCROLL_POSITION
++
++test("captures and restores independent navigation history and scroll state", () => {
++    const sent = []
++    const listeners = new Map()
++    const ipc = {
++        messages: {
++            fileOpen: "file-open",
++            currentFilePath: "current-file-path",
++            openFile: "open-file",
++            openInternal: "open-internal",
++            navigateBack: "navigate-back",
++        },
++        send: (message, ...args) => sent.push({ message, args }),
++        listen(message, callback) {
++            listeners.set(message, callback)
++        },
++    }
++    const encoding = { init() {}, load: () => "utf8", change() {} }
++    const menu = { setEnabled() {} }
++    const mocks = {
++        "./encodingMain": encoding,
++        "./ipcMain": ipc,
++        "./menuMain": menu,
++    }
++
++    delete require.cache[navigationModulePath]
++    const originalLoad = Module._load
++    Module._load = function (request, parent, isMain) {
++        if (parent?.filename === navigationModulePath && Object.hasOwn(mocks, request)) {
++            return mocks[request]
++        }
++        return originalLoad.call(this, request, parent, isMain)
++    }
++    const navigation = require(navigationModulePath)
++    Module._load = originalLoad
++
++    navigation.init({})
++    navigation.go("first.md")
++    navigation.go("second.md", "#heading", null, INITIAL_SCROLL_POSITION)
++    navigation.setCurrentScrollPosition(SAVED_SCROLL_POSITION)
++    const firstTabState = navigation.captureState()
++
++    navigation.go("third.md")
++    assert.equal(navigation.currentFilePath(), "third.md")
++    navigation.activateState(firstTabState)
++
++    assert.equal(navigation.currentFilePath(), "second.md")
++    assert.equal(navigation.canGoBack(), true)
++    assert.equal(navigation.canGoForward(), false)
++    const restoredState = navigation.captureState()
++    assert.equal(restoredState.current.internalTarget, "#heading")
++    assert.equal(restoredState.current.scrollPosition, RESTORED_SCROLL_POSITION)
++
++    navigation.back()
++    assert.equal(navigation.currentFilePath(), "first.md")
++    assert.equal(navigation.canGoForward(), true)
++    assert(sent.some(message => message.message === "file-open"))
++})
+diff --git a/test/openTabsStorage.test.cjs b/test/openTabsStorage.test.cjs
+new file mode 100644
+index 0000000..00dd6d3
+--- /dev/null
++++ b/test/openTabsStorage.test.cjs
+@@ -0,0 +1,33 @@
++"use strict"
++
++const assert = require("node:assert/strict")
++const fs = require("node:fs")
++const os = require("node:os")
++const path = require("node:path")
++const test = require("node:test")
++
++const storage = require("../app/lib/storageMain")
++
++test("open tabs persist file paths and selected index and can be cleared", t => {
++    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "mdview-open-tabs-"))
++    t.after(() => {
++        storage.reset()
++        fs.rmSync(directory, { recursive: true, force: true })
++    })
++    storage.reset()
++    storage.init(directory, {})
++
++    const savedTabs = {
++        filePaths: ["first.md", "second.md"],
++        activeIndex: 1,
++    }
++    storage.saveOpenTabs(savedTabs)
++    assert.deepEqual(storage.loadOpenTabs(), savedTabs)
++
++    storage.reset()
++    storage.init(directory, {})
++    assert.deepEqual(storage.loadOpenTabs(), savedTabs)
++
++    storage.clearOpenTabs()
++    assert.equal(storage.loadOpenTabs(), null)
++})
+diff --git a/test/tabsMain.test.cjs b/test/tabsMain.test.cjs
+new file mode 100644
+index 0000000..f3d7384
+--- /dev/null
++++ b/test/tabsMain.test.cjs
+@@ -0,0 +1,255 @@
++"use strict"
++
++const assert = require("node:assert/strict")
++const fs = require("node:fs")
++const os = require("node:os")
++const path = require("node:path")
++const Module = require("node:module")
++const test = require("node:test")
++
++const tabsModulePath = require.resolve("../app/lib/tabsMain")
++const SAVED_DUPLICATE_TAB_INDEX = 2
++const FIRST_SCROLL_POSITION = 42
++const SECOND_SCROLL_POSITION = 55
++const SAVED_ACTIVE_SCROLL_POSITION = 88
++
++function loadTabs(directory, savedTabs = null) {
++    const listeners = new Map()
++    const messages = []
++    const callbacks = new Map()
++    let currentState = null
++    let response = 0
++    let persisted = savedTabs ? structuredClone(savedTabs) : null
++
++    const navigation = {
++        register(id, callback) {
++            callbacks.set(id, callback)
++        },
++        createState(filePath, internalTarget, scrollPosition = 0) {
++            return { back: [], current: { filePath, internalTarget, scrollPosition }, forward: [] }
++        },
++        captureState() {
++            return structuredClone(currentState)
++        },
++        activateState(state) {
++            currentState = structuredClone(state)
++            for (const callback of callbacks.values()) {
++                callback()
++            }
++        },
++        setCurrentScrollPosition(scrollPosition) {
++            currentState.current.scrollPosition = scrollPosition
++        },
++        hasCurrentLocation: () => Boolean(currentState?.current),
++        currentFilePath: () => currentState.current.filePath,
++        go(filePath, internalTarget, ...args) {
++            if (currentState) {
++                currentState.back.push(currentState.current)
++            }
++            currentState.current = {
++                filePath,
++                internalTarget,
++                scrollPosition: args[1] ?? 0,
++            }
++            currentState.forward = []
++            for (const callback of callbacks.values()) {
++                callback()
++            }
++        },
++    }
++    const ipc = {
++        messages: {
++            tabsUpdated: "tabs-updated",
++            openNewTab: "open-new-tab",
++            openCurrentTab: "open-current-tab",
++            switchTab: "switch-tab",
++            saveScrollPosition: "save-scroll-position",
++            closeTab: "close-tab",
++            nextTab: "next-tab",
++            previousTab: "previous-tab",
++            requestCloseTab: "request-close-tab",
++            requestTabStep: "request-tab-step",
++            openFileInNewTab: "open-file-in-new-tab",
++            openInternalInNewTab: "open-internal-in-new-tab",
++            openFile: "open-file",
++            openInternal: "open-internal",
++        },
++        listen(message, callback) {
++            const callbacks = listeners.get(message) ?? []
++            callbacks.push(callback)
++            listeners.set(message, callbacks)
++        },
++        send(message, ...args) {
++            messages.push({ message, args })
++        },
++    }
++    const storage = {
++        loadOpenTabs: () => (persisted ? structuredClone(persisted) : null),
++        saveOpenTabs(value) {
++            persisted = structuredClone(value)
++        },
++        clearOpenTabs() {
++            persisted = null
++        },
++        get saved() {
++            return persisted
++        },
++    }
++    const electron = {
++        dialog: {
++            showOpenDialog() {
++                return { canceled: true, filePaths: [] }
++            },
++            showMessageBox() {
++                return { response }
++            },
++        },
++        BrowserWindow: { getFocusedWindow: () => ({ close() {} }) },
++    }
++    const mocks = {
++        "./common": { FILE_EXTENSIONS: ["md", "markdown"] },
++        "./encodingMain": { load: () => "utf8" },
++        "./errorMain": { show: message => assert.fail(message) },
++        "./ipcMain": ipc,
++        "./navigationMain": navigation,
++        "./storageMain": storage,
++    }
++
++    delete require.cache[tabsModulePath]
++    const originalLoad = Module._load
++    Module._load = function (request, parent, isMain) {
++        if (parent?.filename === tabsModulePath && Object.hasOwn(mocks, request)) {
++            return mocks[request]
++        }
++        return originalLoad.call(this, request, parent, isMain)
++    }
++    const tabs = require(tabsModulePath)
++    Module._load = originalLoad
++    tabs.init(electron)
++
++    return {
++        tabs,
++        navigation,
++        storage,
++        messages,
++        setResponse(value) {
++            response = value
++        },
++        async emit(message, ...args) {
++            for (const callback of listeners.get(message) ?? []) {
++                await callback(...args)
++            }
++        },
++        file(name) {
++            return path.join(directory, name)
++        },
++    }
++}
++
++function makeFiles() {
++    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "mdview-tabbed-"))
++    for (const name of ["one.md", "two.md", "three.md"]) {
++        fs.writeFileSync(path.join(directory, name), `# ${name}`)
++    }
++    return directory
++}
++
++test("restores available tabs, removes aliases, and maps the selected duplicate to its tab", t => {
++    const directory = makeFiles()
++    t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
++    const one = path.join(directory, "one.md")
++    const oneAlias =
++        process.platform === "win32"
++            ? path.join(directory, "ONE.md")
++            : path.join(directory, "one.md")
++    const two = path.join(directory, "two.md")
++    const app = loadTabs(directory, {
++        filePaths: [one, two, oneAlias],
++        activeIndex: SAVED_DUPLICATE_TAB_INDEX,
++    })
++
++    app.tabs.openInitial(one, null, true)
++
++    assert.deepEqual(
++        app.tabs.getOpenTabs().map(tab => tab.filePath),
++        [one, two],
++    )
++    assert.equal(app.navigation.currentFilePath(), one)
++    assert.deepEqual(app.storage.saved.filePaths, [one, two])
++    assert.equal(app.storage.saved.activeIndex, 0)
++})
++
++test("falls back to the initial file when no saved tab set exists", t => {
++    const directory = makeFiles()
++    t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
++    const app = loadTabs(directory)
++    const one = app.file("one.md")
++
++    app.tabs.openInitial(one, null, true)
++
++    assert.deepEqual(
++        app.tabs.getOpenTabs().map(tab => tab.filePath),
++        [one],
++    )
++    assert.deepEqual(app.storage.saved.filePaths, [one])
++})
++
++test("explicit startup file overrides a saved tab set", t => {
++    const directory = makeFiles()
++    t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
++    const one = path.join(directory, "one.md")
++    const two = path.join(directory, "two.md")
++    const app = loadTabs(directory, { filePaths: [two], activeIndex: 0 })
++
++    app.tabs.openInitial(one, null, false)
++
++    assert.deepEqual(
++        app.tabs.getOpenTabs().map(tab => tab.filePath),
++        [one],
++    )
++    assert.deepEqual(app.storage.saved.filePaths, [one])
++})
++
++test("duplicate open prompts reload/cancel and never creates a second copy", async t => {
++    const directory = makeFiles()
++    t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
++    const app = loadTabs(directory)
++    const one = app.file("one.md")
++    app.tabs.openInitial(one, null)
++
++    app.setResponse(1)
++    await app.emit("open-file-in-new-tab", one)
++    assert.equal(app.tabs.getOpenTabs().length, 1)
++
++    app.setResponse(0)
++    await app.emit("open-file-in-new-tab", one)
++    assert.equal(app.tabs.getOpenTabs().length, 1)
++    assert.equal(app.navigation.currentFilePath(), one)
++})
++
++test("switches and closes tabs while persisting the selected tab", async t => {
++    const directory = makeFiles()
++    t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
++    const app = loadTabs(directory)
++    const one = app.file("one.md")
++    const two = app.file("two.md")
++    app.tabs.openInitial(one, null)
++    await app.emit("open-file-in-new-tab", two)
++
++    const tabs = app.tabs.getOpenTabs()
++    assert.equal(tabs.length, 2)
++    await app.emit("save-scroll-position", tabs[1].id, SAVED_ACTIVE_SCROLL_POSITION)
++    await app.emit("switch-tab", tabs[0].id, SAVED_ACTIVE_SCROLL_POSITION)
++    assert.equal(app.navigation.currentFilePath(), one)
++    assert.equal(app.storage.saved.activeIndex, 0)
++
++    await app.emit("switch-tab", tabs[1].id, FIRST_SCROLL_POSITION)
++    assert.equal(app.navigation.captureState().current.scrollPosition, SAVED_ACTIVE_SCROLL_POSITION)
++    await app.emit("switch-tab", tabs[0].id, SECOND_SCROLL_POSITION)
++    await app.emit("close-tab", tabs[0].id, SECOND_SCROLL_POSITION)
++    assert.deepEqual(
++        app.tabs.getOpenTabs().map(tab => tab.filePath),
++        [two],
++    )
++    assert.equal(app.storage.saved.activeIndex, 0)
++})

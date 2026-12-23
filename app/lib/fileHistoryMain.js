@@ -55,7 +55,9 @@ exports.init = (mainMenu, initialFilePath, electronMock) => {
     _mainMenu = mainMenu
     electron = electronMock ?? require("electron")
 
-    addFile(initialFilePath)
+    if (initialFilePath) {
+        addFile(initialFilePath)
+    }
 
     navigation.register(ADD_TO_FILE_HISTORY_NAV_ID, () => addFile(navigation.currentFilePath()))
     ipc.listen(ipc.messages.clearFileHistory, clear)

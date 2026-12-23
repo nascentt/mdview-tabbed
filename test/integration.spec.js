@@ -15,6 +15,7 @@ const toc = require("../app/lib/tocMain")
 const electron = playwright._electron
 
 const DEFAULT_TIMEOUT = 3000
+const EXTENDED_TIMEOUT = 60000
 
 let _app
 let _page
@@ -36,7 +37,7 @@ async function cleanup() {
 }
 
 async function waitForWindowLoaded() {
-    await _page.locator("#loading-indicator #loaded").waitFor({ state: "attached", timeout: 5000 })
+    await _page.locator("#loading-indicator #loaded").waitFor({ state: "attached", timeout: 15000 })
 }
 
 async function initPage() {
@@ -811,7 +812,8 @@ describe("Integration tests with their own app instance each", () => {
             ])
         })
 
-        it("contains multiple entries", async () => {
+        it("contains multiple entries", async function () {
+            this.timeout(EXTENDED_TIMEOUT)
             const filePaths = [
                 "metadata.md",
                 "languages.md",

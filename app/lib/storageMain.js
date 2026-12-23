@@ -19,6 +19,7 @@ const CONTENT_BLOCKING_VERSION = 0
 const APPLICATION_SETTINGS_FILE = "app-settings.json"
 const DOCUMENT_SETTINGS_FILE = "doc-settings.json"
 const FILE_HISTORY_FILE = "file-history.json"
+const OPEN_TABS_FILE = "open-tabs.json"
 const CONTENT_BLOCKING_FILE = "content-blocking.json"
 
 const WINDOW_WIDTH_DEFAULT = 1024
@@ -28,6 +29,7 @@ let _dataDir
 
 let _applicationSettings
 let _fileHistory
+let _openTabs
 let _contentBlocking
 let _documentSettings = {}
 
@@ -374,11 +376,38 @@ class DocumentSettings extends StorageBase {
     }
 }
 
+function normalizedFilePath(filePath) {
+    let normalizedPath
+    try {
+        normalizedPath = fs.realpathSync(filePath)
+    } catch {
+        normalizedPath = path.resolve(filePath)
+    }
+    return process.platform === "win32" ? normalizedPath.toLowerCase() : normalizedPath
+}
+
+function deduplicateFilePaths(filePaths) {
+    const seen = new Set()
+    return filePaths.filter(filePath => {
+        const normalized = normalizedFilePath(filePath)
+        if (seen.has(normalized)) {
+            return false
+        }
+        seen.add(normalized)
+        return true
+    })
+}
+
 class FileHistory extends StorageBase {
     constructor(storageDir, storageFile) {
         super(FILE_HISTORY_VERSION, storageDir, storageFile)
         if (!this._data.files) {
             this._data.files = []
+        }
+        const uniqueFilePaths = deduplicateFilePaths(this._data.files)
+        if (uniqueFilePaths.length !== this._data.files.length) {
+            this._data.files = uniqueFilePaths
+            this._save()
         }
     }
 
@@ -391,12 +420,12 @@ class FileHistory extends StorageBase {
     }
 
     add(filePath) {
-        const filePathIndex = this.filePaths.indexOf(filePath)
-        if (filePathIndex > -1) {
-            this.filePaths.splice(filePathIndex, 1)
-        }
+        const normalizedPath = normalizedFilePath(filePath)
+        this._data.files = this.filePaths.filter(
+            existingPath => normalizedFilePath(existingPath) !== normalizedPath,
+        )
 
-        this.filePaths.unshift(filePath)
+        this._data.files.unshift(filePath)
         if (this.filePaths.length > loadApplicationSettings().fileHistorySize) {
             this.filePaths.pop()
         }
@@ -416,6 +445,31 @@ class FileHistory extends StorageBase {
             return
         }
         this.filePaths.splice(oldSize - sizeDifference, sizeDifference)
+        this._save()
+    }
+}
+
+class OpenTabs extends StorageBase {
+    constructor(storageDir, storageFile) {
+        super(0, storageDir, storageFile)
+    }
+
+    load() {
+        const filePaths = Array.isArray(this._data.filePaths) ? this._data.filePaths : []
+        return filePaths.length
+            ? { filePaths: [...filePaths], activeIndex: this._data.activeIndex ?? 0 }
+            : null
+    }
+
+    save(openTabs) {
+        this._data.filePaths = [...openTabs.filePaths]
+        this._data.activeIndex = openTabs.activeIndex
+        this._save()
+    }
+
+    clear() {
+        delete this._data.filePaths
+        delete this._data.activeIndex
         this._save()
     }
 }
@@ -539,10 +593,20 @@ exports.loadDocumentSettings = documentPath => {
 exports.loadFileHistory = () =>
     _fileHistory ?? (_fileHistory = new FileHistory(_dataDir, FILE_HISTORY_FILE))
 
+function openTabsStorage() {
+    return _openTabs ?? (_openTabs = new OpenTabs(_dataDir, OPEN_TABS_FILE))
+}
+
+exports.loadOpenTabs = () => openTabsStorage().load()
+
+exports.saveOpenTabs = openTabs => openTabsStorage().save(openTabs)
+
+exports.clearOpenTabs = () => openTabsStorage().clear()
+
 exports.loadContentBlocking = () =>
     _contentBlocking ?? (_contentBlocking = new ContentBlocking(_dataDir, CONTENT_BLOCKING_FILE))
 
 exports.reset = () => {
-    _applicationSettings = _fileHistory = _contentBlocking = null
+    _applicationSettings = _fileHistory = _openTabs = _contentBlocking = null
     _documentSettings = {}
 }

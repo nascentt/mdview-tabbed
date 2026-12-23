@@ -86,6 +86,16 @@ function openFile(file) {
     ipc.send(ipc.messages.fileOpen, file)
 }
 
+function cloneLocation(location) {
+    if (!location) {
+        return null
+    }
+    const cloned = new Location(location.filePath, location.internalTarget)
+    cloned.scrollPosition = location.scrollPosition
+    cloned.callbackInfo = JSON.parse(JSON.stringify(location.callbackInfo))
+    return cloned
+}
+
 function handleCallbacks(oldLocation, destination) {
     for (const [id, callback] of Object.entries(_callbacks)) {
         oldLocation?.setCallbackInfo(id, callback(destination.getCallbackInfo(id)))
@@ -119,7 +129,9 @@ function goStep(canGoCallback, pushDirection, popDirection) {
 function go(filePath, internalTarget, encoding, lastScrollPosition) {
     const oldLocation = _locations.current
     if (oldLocation) {
-        oldLocation.scrollPosition = lastScrollPosition
+        if (Number.isFinite(lastScrollPosition)) {
+            oldLocation.scrollPosition = lastScrollPosition
+        }
         _locations.back.push(oldLocation)
     }
     clearForward()
@@ -185,6 +197,45 @@ exports.reloadCurrent = scrollPosition => {
 }
 
 exports.register = (id, callback) => (_callbacks[id] = callback)
+
+exports.captureState = () => ({
+    back: _locations.back.map(cloneLocation),
+    current: cloneLocation(_locations.current),
+    forward: _locations.forward.map(cloneLocation),
+})
+
+exports.activateState = state => {
+    if (!state?.current) {
+        return false
+    }
+    const oldLocation = _locations.current
+    _locations.back = state.back.map(cloneLocation)
+    _locations.current = cloneLocation(state.current)
+    _locations.forward = state.forward.map(cloneLocation)
+    allowBack(canGoBack())
+    allowForward(canGoForward())
+    openFile({
+        path: _locations.current.filePath,
+        internalTarget: _locations.current.internalTarget,
+        encoding: encodingLib.load(_locations.current.filePath),
+        scrollPosition: _locations.current.scrollPosition,
+    })
+    ipc.send(ipc.messages.currentFilePath, currentFilePath())
+    handleCallbacks(oldLocation, _locations.current)
+    return true
+}
+
+exports.createState = (filePath, internalTarget, scrollPosition = 0) => {
+    const current = new Location(filePath, internalTarget)
+    current.scrollPosition = scrollPosition
+    return { back: [], current, forward: [] }
+}
+
+exports.setCurrentScrollPosition = scrollPosition => {
+    if (_locations.current) {
+        _locations.current.scrollPosition = scrollPosition
+    }
+}
 
 exports.currentFilePath = currentFilePath
 

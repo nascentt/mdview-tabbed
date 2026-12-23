@@ -22,18 +22,22 @@ function findDefaultFile() {
     throw new Error(`Could not find default file "${FILENAME}.`)
 }
 
+function isFilePathArgument(arg, index, storageDirArgIndex) {
+    return (
+        arg !== process.execPath &&
+        arg !== "." &&
+        arg !== electron.app.getAppPath() &&
+        arg !== "data:," &&
+        !arg.startsWith("-") &&
+        !arg.startsWith("#") &&
+        index !== storageDirArgIndex
+    )
+}
+
 function extractFilePath(args, storageDirArgIndex) {
     return (
-        args.find(
-            arg =>
-                arg !== process.execPath &&
-                arg !== "." &&
-                arg !== electron.app.getAppPath() &&
-                arg !== "data:," &&
-                !arg.startsWith("-") &&
-                !arg.startsWith("#") &&
-                args.indexOf(arg) !== storageDirArgIndex,
-        ) ?? findDefaultFile()
+        args.find((arg, index) => isFilePathArgument(arg, index, storageDirArgIndex)) ??
+        findDefaultFile()
     )
 }
 
@@ -65,8 +69,12 @@ exports.init = electronMock => (electron = electronMock ?? require("electron"))
 exports.parse = args => {
     log.debug(args)
     const { isTest, storageDir, storageDirArgIndex } = parseTestArgs(args)
+    const hasExplicitFilePath = args.some((arg, index) =>
+        isFilePathArgument(arg, index, storageDirArgIndex),
+    )
     const parsedArgs = {
         filePath: extractFilePath(args, storageDirArgIndex),
+        hasExplicitFilePath,
         internalTarget: extractInternalTarget(args),
         isTest: isTest,
         storageDir: storageDir,

@@ -232,7 +232,7 @@ exports.elements = {
     mainMenu: {
         application: common.isMacOS()
             ? {
-                  label: "mdview",
+                  label: "MDView Tabbed",
                   sub: {
                       about: {
                           label: "&About",
@@ -246,8 +246,11 @@ exports.elements = {
         file: {
             label: "&File",
             sub: {
-                open: {
-                    label: "&Open",
+                openNewTab: {
+                    label: "Open in &New Tab...",
+                },
+                openCurrentTab: {
+                    label: "Open in Current &Tab...",
                 },
                 print: {
                     label: "&Print",

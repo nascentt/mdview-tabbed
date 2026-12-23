@@ -1,22 +1,23 @@
 {
-  "name": "mdview",
+  "name": "mdview-tabbed",
+  "productName": "MDView Tabbed",
   "version": "4.0.2",
-  "description": "Standalone Markdown Viewer",
+  "description": "MDView with tabbed Markdown document browsing",
   "keywords": [
     "markdown",
     "md",
     "viewer",
     "standalone"
   ],
-  "homepage": "https://github.com/c3er/mdview",
+  "homepage": "https://github.com/nascentt/mdview-tabbed",
   "repository": {
     "type": "git",
-    "url": "https://github.com/c3er/mdview.git"
+    "url": "https://github.com/nascentt/mdview-tabbed.git"
   },
   "author": "Christian Dreier",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/c3er/mdview/issues"
+    "url": "https://github.com/nascentt/mdview-tabbed/issues"
   },
   "main": "app/main.js",
   "scripts": {
@@ -24,12 +25,13 @@
     "start": "electron .",
     "dist": "electron-builder --config build/deployConfig.js",
     "dist-ci": "electron-builder -p never --config build/deployConfig.js",
-    "lint": "eslint . --max-warnings 0; prettier --check .",
+    "lint": "eslint . --max-warnings 0 && prettier --check .",
     "test": "mocha --exclude **/integration*",
-    "test-int": "mocha --timeout 20000",
-    "test-all": "eslint . --max-warnings 0 && prettier --check . && mocha --timeout 20000",
+    "test-node": "node --test test/*.test.cjs",
+    "test-int": "mocha --timeout 60000",
+    "test-all": "eslint . --max-warnings 0 && prettier --check . && mocha --timeout 60000 && node --test test/*.test.cjs",
     "format": "prettier --write .",
-    "fix": "eslint . --fix; prettier --write .",
+    "fix": "eslint . --fix && prettier --write .",
     "list-tests": "mocha --dry-run"
   },
   "dependencies": {

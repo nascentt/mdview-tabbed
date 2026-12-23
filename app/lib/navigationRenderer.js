@@ -35,15 +35,16 @@ function checkFile(filePath) {
     return true
 }
 
-function openFile(fullPath, shallOpenInNewWindow, scrollPosition = 0) {
-    ipc.send(
-        shallOpenInNewWindow ? ipc.messages.openFileInNewWindow : ipc.messages.openFile,
-        fullPath,
-        scrollPosition,
-    )
+function openFile(fullPath, shallOpenInNewWindow, scrollPosition = 0, shallOpenInNewTab = false) {
+    const message = shallOpenInNewWindow
+        ? ipc.messages.openFileInNewWindow
+        : shallOpenInNewTab
+          ? ipc.messages.openFileInNewTab
+          : ipc.messages.openFile
+    ipc.send(message, fullPath, scrollPosition)
 }
 
-function dispatchLink(target, documentDirectory, shallOpenInNewWindow) {
+function dispatchLink(target, documentDirectory, shallOpenInNewWindow, shallOpenInNewTab = false) {
     target = common.prepareUrl(target)
     const fullPath = file.isAbsolutePath(target)
         ? target
@@ -54,15 +55,16 @@ function dispatchLink(target, documentDirectory, shallOpenInNewWindow) {
     if (common.isWebURL(target) || target.startsWith("mailto:")) {
         electron.shell.openExternal(target)
     } else if (isInternalLink(target)) {
-        ipc.send(
-            shallOpenInNewWindow ? ipc.messages.openInternalInNewWindow : ipc.messages.openInternal,
-            target,
-            scrollPosition,
-        )
+        const message = shallOpenInNewWindow
+            ? ipc.messages.openInternalInNewWindow
+            : shallOpenInNewTab
+              ? ipc.messages.openInternalInNewTab
+              : ipc.messages.openInternal
+        ipc.send(message, target, scrollPosition)
     } else if (!file.isMarkdown(fullPath) && !file.isText(fullPath)) {
         electron.shell.openPath(fullPath)
     } else if (checkFile(fullPath)) {
-        openFile(fullPath, shallOpenInNewWindow, scrollPosition)
+        openFile(fullPath, shallOpenInNewWindow, scrollPosition, shallOpenInNewTab)
     }
 }
 
@@ -80,7 +82,7 @@ exports.registerLink = (linkElement, target, documentDirectory) => {
     linkElement.onauxclick = event => {
         event.preventDefault()
         if (event.button === 1) {
-            dispatchLink(target, documentDirectory, true)
+            dispatchLink(target, documentDirectory, false, true)
         }
     }
 }
