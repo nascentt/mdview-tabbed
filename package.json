@@ -1,7 +1,7 @@
 {
   "name": "mdview-tabbed",
   "productName": "MDView Tabbed",
-  "version": "4.0.2",
+  "version": "4.0.3",
   "description": "MDView with tabbed Markdown document browsing",
   "keywords": [
     "markdown",

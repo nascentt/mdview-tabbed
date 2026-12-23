@@ -2,13 +2,19 @@
 
 ## Current
 
+...
+
 ### MDView Tabbed downstream additions
 
 - Added a compact tab strip, plus button, tab switching/closing, and shortcuts (`Ctrl+O`, `Ctrl+Shift+O`, `Ctrl+T`, `Ctrl+W`, `Ctrl+Tab`).
 - Added per-tab Back/Forward history and scroll-position retention, and middle-click local links to open tabs.
 - Opening a document already in a tab prompts to reload the existing tab or cancel.
 - Persisted the open file list and selected tab across relaunches; an explicit launch file takes precedence, otherwise the bundled README is the fallback when no valid session exists.
-- De-duplicated Recent Files by canonical path and clean up duplicates already stored.
+- De-duplicated Recent Files by canonical path.
+
+## [4.0.2 UI improvements, bugfixes](https://github.com/c3er/mdview/releases/tag/v4.0.2)
+
+**Note:** The file `mdview-4.0.2-arm64.dmg` was marked as malicious on VirusTotal by "Microsoft" as "Trojan:Script/Wacatac.C!ml".
 
 ### Document icon (issue [#83](https://github.com/c3er/mdview/issues/83))
 
