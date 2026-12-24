@@ -11,6 +11,8 @@
 - Opening a document already in a tab prompts to reload the existing tab or cancel.
 - Persisted the open file list and selected tab across relaunches; an explicit launch file takes precedence, otherwise the bundled README is the fallback when no valid session exists.
 - De-duplicated Recent Files by canonical path.
+- Added multiple windows in one app instance: **File → New Window** (`Ctrl+Shift+N`) opens another window with its own independent tabs, active tab, and Back/Forward history. All windows' tab sets and active tabs are restored after relaunch when started without an explicit file. Opening a Markdown file from Explorer while the app is already running adds it as a tab in the focused window instead of starting a second process.
+- Added `--new-window [file]` and `--new-tab [file]` command-line actions for shortcuts and scripts; a new-tab request without a path opens the file picker.
 
 ## [4.0.2 UI improvements, bugfixes](https://github.com/c3er/mdview/releases/tag/v4.0.2)
 

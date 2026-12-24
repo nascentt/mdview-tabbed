@@ -246,6 +246,9 @@ exports.elements = {
         file: {
             label: "&File",
             sub: {
+                newWindow: {
+                    label: "&New Window",
+                },
                 openNewTab: {
                     label: "Open in &New Tab...",
                 },

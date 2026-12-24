@@ -76,6 +76,8 @@ exports.parse = args => {
         filePath: extractFilePath(args, storageDirArgIndex),
         hasExplicitFilePath,
         internalTarget: extractInternalTarget(args),
+        isNewWindow: args.includes("--new-window"),
+        isNewTab: args.includes("--new-tab"),
         isTest: isTest,
         storageDir: storageDir,
     }

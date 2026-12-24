@@ -2,7 +2,12 @@ const encodingShared = require("./encodingShared")
 const ipc = require("./ipcMain")
 const storage = require("./storageMain")
 
-let _mainMenu
+const _menus = new Map()
+let _listenerInitialized = false
+
+function mainMenu() {
+    return _menus.get(ipc.currentContextId?.() ?? "default")
+}
 
 function toId(encoding) {
     return `encoding-${encodingShared.normalize(encoding)}`
@@ -12,7 +17,7 @@ function changeEncoding(filePath, encoding) {
     encoding = encodingShared.normalize(encoding)
     storage.loadDocumentSettings(filePath).encoding = encoding
 
-    const menuItem = _mainMenu.getMenuItemById(toId(encoding))
+    const menuItem = mainMenu()?.getMenuItemById(toId(encoding))
     if (menuItem) {
         menuItem.checked = true
     }
@@ -60,10 +65,13 @@ exports.ENCODINGS = [
     "UTF-16LE",
 ]
 
-exports.init = mainMenu => {
-    _mainMenu = mainMenu
-
-    ipc.listen(ipc.messages.changeEncoding, changeEncoding)
+exports.init = menu => {
+    _menus.set(ipc.currentContextId?.() ?? "default", menu)
+    const generation = ipc.initGeneration?.() ?? 0
+    if (!_listenerInitialized || _listenerInitialized.generation !== generation) {
+        ipc.listen(ipc.messages.changeEncoding, changeEncoding)
+        _listenerInitialized = { generation }
+    }
 }
 
 exports.toId = toId

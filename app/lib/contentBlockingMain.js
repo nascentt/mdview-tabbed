@@ -10,32 +10,59 @@ const UNBLOCK_CONTENT_PERMANENTLY_MENU_ID = "unblock-content-permanently"
 const MANAGE_CONTENT_BLOCKING_MENU_ID = "manage-content-blocking"
 const CONTENT_BLOCKING_NAV_ID = "content-blocking"
 
-let _mainMenu
-
+const _menus = new Map()
+const _states = new Map()
 let _shallBlockContent = true
-let _contentIsBlocked = false
-let _allowedURLs = []
 let _blockingStorage
+let _listenersInitialized = false
+let _webRequestInitialized = false
+let _webRequestGeneration = -1
+
+function contextId() {
+    return ipc.currentContextId?.() ?? "default"
+}
+
+function mainMenu() {
+    return _menus.get(contextId())
+}
+
+function getState() {
+    const currentContextId = contextId()
+    if (!_states.has(currentContextId)) {
+        _states.set(currentContextId, { contentIsBlocked: false, allowedURLs: [] })
+    }
+    return _states.get(currentContextId)
+}
 
 function unblockUrl(url) {
     if (!url) {
         throw new Error("No url given to unblock")
     }
     log.info(`Unblocked: ${url}`)
-    _allowedURLs.push(url)
+    getState().allowedURLs.push(url)
+    if (!exports.unblockedURLs.includes(url)) {
+        exports.unblockedURLs.push(url)
+    }
 }
 
 function canManageContentBlocking() {
-    return _contentIsBlocked || !_blockingStorage.isEmpty
+    return getState().contentIsBlocked || !_blockingStorage.isEmpty
 }
 
 function allowManageContentBlocking(isAllowed) {
-    menu.setEnabled(_mainMenu, MANAGE_CONTENT_BLOCKING_MENU_ID, isAllowed)
+    const menuToUpdate = mainMenu()
+    if (menuToUpdate) {
+        menu.setEnabled(menuToUpdate, MANAGE_CONTENT_BLOCKING_MENU_ID, isAllowed)
+    }
 }
 
 function allowUnblockContent(isAllowed) {
-    menu.setEnabled(_mainMenu, UNBLOCK_CONTENT_TEMPORARY_MENU_ID, isAllowed)
-    menu.setEnabled(_mainMenu, UNBLOCK_CONTENT_PERMANENTLY_MENU_ID, isAllowed)
+    const menuToUpdate = mainMenu()
+    if (!menuToUpdate) {
+        return
+    }
+    menu.setEnabled(menuToUpdate, UNBLOCK_CONTENT_TEMPORARY_MENU_ID, isAllowed)
+    menu.setEnabled(menuToUpdate, UNBLOCK_CONTENT_PERMANENTLY_MENU_ID, isAllowed)
 }
 
 function update() {
@@ -48,77 +75,74 @@ exports.UNBLOCK_CONTENT_PERMANENTLY_MENU_ID = UNBLOCK_CONTENT_PERMANENTLY_MENU_I
 
 exports.MANAGE_CONTENT_BLOCKING_MENU_ID = MANAGE_CONTENT_BLOCKING_MENU_ID
 
-exports.unblockedURLs = _allowedURLs
+exports.unblockedURLs = []
 
-exports.init = (mainMenu, electronMock) => {
+exports.init = (mainMenuToRegister, electronMock) => {
     const electron = electronMock ?? require("electron")
-    _mainMenu = mainMenu
+    const currentContextId = contextId()
+    _menus.set(currentContextId, mainMenuToRegister)
+    getState()
 
     _blockingStorage = storage.loadContentBlocking()
-    _allowedURLs.push(
-        ..._blockingStorage.contents
+    const generation = ipc.initGeneration?.() ?? 0
+    if (!_webRequestInitialized || _webRequestGeneration !== generation) {
+        for (const url of _blockingStorage.contents
             .filter(content => !content.isBlocked)
-            .map(content => content.url),
-    )
+            .map(content => content.url)) {
+            getState().allowedURLs.push(url)
+            if (!exports.unblockedURLs.includes(url)) {
+                exports.unblockedURLs.push(url)
+            }
+        }
+    }
     _shallBlockContent = storage.loadApplicationSettings().blockContent
 
-    let lastTime = Date.now()
+    if (!_webRequestInitialized || _webRequestGeneration !== generation) {
+        _webRequestInitialized = true
+        _webRequestGeneration = generation
+        let lastTime = Date.now()
 
-    const webRequest = electron.session.defaultSession.webRequest
-    webRequest.onBeforeRequest((details, callback) => {
-        const currentTime = Date.now()
+        const webRequest = electron.session.defaultSession.webRequest
+        webRequest.onBeforeRequest((details, callback) => {
+            const currentTime = Date.now()
+            const requestContextId =
+                ipc.contextIdForWebContents?.(details.webContents) ?? contextId()
+            const runForRequest = () => {
+                const url = details.url
+                const state = getState()
+                const isBlocked =
+                    _shallBlockContent && common.isWebURL(url) && !state.allowedURLs.includes(url)
+                log.info(
+                    `${isBlocked ? "Blocked" : "Loading"}: ${url} (${currentTime - lastTime} ms since last load)`,
+                )
+                callback({ cancel: isBlocked })
+                if (isBlocked) {
+                    state.contentIsBlocked = true
+                    ipc.send(ipc.messages.contentBlocked, url)
+                }
+                allowUnblockContent(state.contentIsBlocked)
+                allowManageContentBlocking(canManageContentBlocking())
+            }
+            if (ipc.withContext) {
+                ipc.withContext(requestContextId, runForRequest)
+            } else {
+                runForRequest()
+            }
 
-        const url = details.url
-        const isBlocked = _shallBlockContent && common.isWebURL(url) && !_allowedURLs.includes(url)
-        log.info(
-            `${isBlocked ? "Blocked" : "Loading"}: ${url} (${currentTime - lastTime} ms since last load)`,
-        )
-        callback({ cancel: isBlocked })
-        if (isBlocked) {
-            _contentIsBlocked = true
-            ipc.send(ipc.messages.contentBlocked, url)
-        }
-        allowUnblockContent(_contentIsBlocked)
-        allowManageContentBlocking(canManageContentBlocking())
-
-        lastTime = currentTime
-    })
-    webRequest.onBeforeRedirect(details => {
-        const url = details.redirectURL
-        log.info(`Redirecting: ${url}`)
-        unblockUrl(url)
-    })
-
-    ipc.listen(ipc.messages.unblock, (url, isBlocked) => {
-        if (!isBlocked) {
-            unblockUrl(url)
-        }
-    })
-    ipc.listen(ipc.messages.storeUrl, (url, isBlocked, originDocuments) => {
-        if (!url) {
-            throw new Error("No url given to store")
-        }
-        log.info(`Stored ${isBlocked ? "blocked" : "unblocked"} URL: ${url}`)
-        _blockingStorage.save(url, isBlocked, originDocuments)
-    })
-    ipc.listen(ipc.messages.allContentUnblocked, () => {
-        _contentIsBlocked = false
-        allowUnblockContent(false)
-    })
-    ipc.listen(ipc.messages.updateBlockedContentsRequest, update)
-    ipc.listen(ipc.messages.unblockDialogIsOpen, isOpen =>
-        menu.setEnabled(_mainMenu, UNBLOCK_CONTENT_PERMANENTLY_MENU_ID, !isOpen),
-    )
-    ipc.listen(ipc.messages.contentManagementDialogIsOpen, isOpen =>
-        menu.setEnabled(_mainMenu, MANAGE_CONTENT_BLOCKING_MENU_ID, !isOpen),
-    )
+            lastTime = currentTime
+        })
+        webRequest.onBeforeRedirect(details => {
+            unblockUrl(details.redirectURL)
+        })
+    }
 
     navigation.register(CONTENT_BLOCKING_NAV_ID, info => {
-        const contentIsBlocked = _contentIsBlocked
-        const unblockedURLs = _allowedURLs
+        const state = getState()
+        const contentIsBlocked = state.contentIsBlocked
+        const unblockedURLs = state.allowedURLs
 
-        _contentIsBlocked = info?.contentIsBlocked ?? false
-        _allowedURLs = info?.unblockedURLs ?? []
+        state.contentIsBlocked = info?.contentIsBlocked ?? false
+        state.allowedURLs = info?.unblockedURLs ?? []
 
         ipc.send(ipc.messages.resetContentBlocking)
 
@@ -127,6 +151,39 @@ exports.init = (mainMenu, electronMock) => {
             unblockedURLs: unblockedURLs,
         }
     })
+
+    if (!_listenersInitialized || _listenersInitialized.generation !== generation) {
+        ipc.listen(ipc.messages.unblock, (url, isBlocked) => {
+            if (!isBlocked) {
+                unblockUrl(url)
+            }
+        })
+        ipc.listen(ipc.messages.storeUrl, (url, isBlocked, originDocuments) => {
+            if (!url) {
+                throw new Error("No url given to store")
+            }
+            log.info(`Stored ${isBlocked ? "blocked" : "unblocked"} URL: ${url}`)
+            _blockingStorage.save(url, isBlocked, originDocuments)
+        })
+        ipc.listen(ipc.messages.allContentUnblocked, () => {
+            getState().contentIsBlocked = false
+            allowUnblockContent(false)
+        })
+        ipc.listen(ipc.messages.updateBlockedContentsRequest, update)
+        ipc.listen(ipc.messages.unblockDialogIsOpen, isOpen => {
+            const menuToUpdate = mainMenu()
+            if (menuToUpdate) {
+                menu.setEnabled(menuToUpdate, UNBLOCK_CONTENT_PERMANENTLY_MENU_ID, !isOpen)
+            }
+        })
+        ipc.listen(ipc.messages.contentManagementDialogIsOpen, isOpen => {
+            const menuToUpdate = mainMenu()
+            if (menuToUpdate) {
+                menu.setEnabled(menuToUpdate, MANAGE_CONTENT_BLOCKING_MENU_ID, !isOpen)
+            }
+        })
+        _listenersInitialized = { generation }
+    }
 }
 
 exports.unblockAll = () => ipc.send(ipc.messages.unblockAll)
@@ -136,6 +193,11 @@ exports.unblockAllPermamently = update
 exports.manageUnblocked = () =>
     ipc.send(ipc.messages.manageContentBlocking, _blockingStorage.toObject())
 
-exports.clearUnblockedURLs = () => (_allowedURLs.length = 0)
+exports.clearUnblockedURLs = () => {
+    for (const state of _states.values()) {
+        state.allowedURLs.length = 0
+    }
+    exports.unblockedURLs.length = 0
+}
 
 exports.setShallBlockContent = value => (_shallBlockContent = value)

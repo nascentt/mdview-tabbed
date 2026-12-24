@@ -56,6 +56,7 @@ exports.messages = {
     updateBlockedContents: "update-blocked-contents",
     updateBlockedContentsRequest: "update-blocked-contents-request",
     updateSettings: "update-settings",
+    updateTabTheme: "update-tab-theme",
     updateToc: "update-toc",
     viewRawText: "view-raw-text",
     zoomIn: "zoom-in",

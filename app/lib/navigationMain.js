@@ -5,16 +5,21 @@ const menu = require("./menuMain")
 const BACK_MENU_ID = "back"
 const FORWARD_MENU_ID = "forward"
 
-let _isInitialized = false
-let _mainMenu
+const _navigationStates = new Map()
+let _listenersInitialized = false
 
-const _locations = {
-    back: [],
-    forward: [],
-    current: null,
+function getState() {
+    const contextId = ipc.currentContextId?.() ?? "default"
+    if (!_navigationStates.has(contextId)) {
+        _navigationStates.set(contextId, {
+            isInitialized: false,
+            mainMenu: null,
+            locations: { back: [], forward: [], current: null },
+            callbacks: {},
+        })
+    }
+    return _navigationStates.get(contextId)
 }
-
-const _callbacks = {}
 
 class Location {
     filePath
@@ -47,39 +52,39 @@ class Location {
 }
 
 function currentFilePath() {
-    return _locations.current.filePath
+    return getState().locations.current.filePath
 }
 
 function allowBack(isAllowed) {
-    menu.setEnabled(_mainMenu, BACK_MENU_ID, isAllowed)
+    menu.setEnabled(getState().mainMenu, BACK_MENU_ID, isAllowed)
 }
 
 function allowForward(isAllowed) {
-    menu.setEnabled(_mainMenu, FORWARD_MENU_ID, isAllowed)
+    menu.setEnabled(getState().mainMenu, FORWARD_MENU_ID, isAllowed)
 }
 
 function clearBack() {
-    _locations.back.length = 0
+    getState().locations.back.length = 0
     allowBack(false)
 }
 
 function clearForward() {
-    _locations.forward.length = 0
+    getState().locations.forward.length = 0
     allowForward(false)
 }
 
 function reset() {
     clearBack()
     clearForward()
-    _locations.current = null
+    getState().locations.current = null
 }
 
 function canGoBack() {
-    return _locations.back.length > 0
+    return getState().locations.back.length > 0
 }
 
 function canGoForward() {
-    return _locations.forward.length > 0
+    return getState().locations.forward.length > 0
 }
 
 function openFile(file) {
@@ -97,7 +102,7 @@ function cloneLocation(location) {
 }
 
 function handleCallbacks(oldLocation, destination) {
-    for (const [id, callback] of Object.entries(_callbacks)) {
+    for (const [id, callback] of Object.entries(getState().callbacks)) {
         oldLocation?.setCallbackInfo(id, callback(destination.getCallbackInfo(id)))
     }
 }
@@ -107,11 +112,11 @@ function goStep(canGoCallback, pushDirection, popDirection) {
         return
     }
 
-    const oldLocation = _locations.current
+    const oldLocation = getState().locations.current
     pushDirection.push(oldLocation)
 
     const destination = popDirection.pop()
-    _locations.current = destination
+    getState().locations.current = destination
 
     allowBack(canGoBack())
     allowForward(canGoForward())
@@ -127,15 +132,15 @@ function goStep(canGoCallback, pushDirection, popDirection) {
 }
 
 function go(filePath, internalTarget, encoding, lastScrollPosition) {
-    const oldLocation = _locations.current
+    const oldLocation = getState().locations.current
     if (oldLocation) {
         if (Number.isFinite(lastScrollPosition)) {
             oldLocation.scrollPosition = lastScrollPosition
         }
-        _locations.back.push(oldLocation)
+        getState().locations.back.push(oldLocation)
     }
     clearForward()
-    const destination = (_locations.current = new Location(filePath, internalTarget))
+    const destination = (getState().locations.current = new Location(filePath, internalTarget))
     allowBack(canGoBack())
 
     if (encoding) {
@@ -155,7 +160,7 @@ function go(filePath, internalTarget, encoding, lastScrollPosition) {
 }
 
 function back() {
-    goStep(canGoBack, _locations.forward, _locations.back)
+    goStep(canGoBack, getState().locations.forward, getState().locations.back)
 }
 
 exports.BACK_MENU_ID = BACK_MENU_ID
@@ -163,30 +168,34 @@ exports.BACK_MENU_ID = BACK_MENU_ID
 exports.FORWARD_MENU_ID = FORWARD_MENU_ID
 
 exports.init = mainMenu => {
-    _mainMenu = mainMenu
-
-    encodingLib.init(mainMenu)
+    getState().mainMenu = mainMenu
     reset()
+    encodingLib.init(mainMenu)
 
-    ipc.listen(ipc.messages.openFile, (filePath, lastScrollPosition) =>
-        go(filePath, null, null, lastScrollPosition),
-    )
-    ipc.listen(ipc.messages.openInternal, (target, lastScrollPosition) =>
-        go(_locations.current.filePath, target, null, lastScrollPosition),
-    )
-    ipc.listen(ipc.messages.navigateBack, back)
+    const generation = ipc.initGeneration?.() ?? 0
+    if (!_listenersInitialized || _listenersInitialized.generation !== generation) {
+        ipc.listen(ipc.messages.openFile, (filePath, lastScrollPosition) =>
+            go(filePath, null, null, lastScrollPosition),
+        )
+        ipc.listen(ipc.messages.openInternal, (target, lastScrollPosition) =>
+            go(getState().locations.current.filePath, target, null, lastScrollPosition),
+        )
+        ipc.listen(ipc.messages.navigateBack, back)
+        _listenersInitialized = { generation }
+    }
 
-    _isInitialized = true
+    getState().isInitialized = true
 }
 
 exports.back = back
 
-exports.forward = () => goStep(canGoForward, _locations.back, _locations.forward)
+exports.forward = () =>
+    goStep(canGoForward, getState().locations.back, getState().locations.forward)
 
 exports.go = go
 
 exports.reloadCurrent = scrollPosition => {
-    const currentLoaction = _locations.current
+    const currentLoaction = getState().locations.current
     const filePath = currentLoaction.filePath
     openFile({
         path: filePath,
@@ -196,32 +205,32 @@ exports.reloadCurrent = scrollPosition => {
     })
 }
 
-exports.register = (id, callback) => (_callbacks[id] = callback)
+exports.register = (id, callback) => (getState().callbacks[id] = callback)
 
 exports.captureState = () => ({
-    back: _locations.back.map(cloneLocation),
-    current: cloneLocation(_locations.current),
-    forward: _locations.forward.map(cloneLocation),
+    back: getState().locations.back.map(cloneLocation),
+    current: cloneLocation(getState().locations.current),
+    forward: getState().locations.forward.map(cloneLocation),
 })
 
 exports.activateState = state => {
     if (!state?.current) {
         return false
     }
-    const oldLocation = _locations.current
-    _locations.back = state.back.map(cloneLocation)
-    _locations.current = cloneLocation(state.current)
-    _locations.forward = state.forward.map(cloneLocation)
+    const oldLocation = getState().locations.current
+    getState().locations.back = state.back.map(cloneLocation)
+    getState().locations.current = cloneLocation(state.current)
+    getState().locations.forward = state.forward.map(cloneLocation)
     allowBack(canGoBack())
     allowForward(canGoForward())
     openFile({
-        path: _locations.current.filePath,
-        internalTarget: _locations.current.internalTarget,
-        encoding: encodingLib.load(_locations.current.filePath),
-        scrollPosition: _locations.current.scrollPosition,
+        path: getState().locations.current.filePath,
+        internalTarget: getState().locations.current.internalTarget,
+        encoding: encodingLib.load(getState().locations.current.filePath),
+        scrollPosition: getState().locations.current.scrollPosition,
     })
     ipc.send(ipc.messages.currentFilePath, currentFilePath())
-    handleCallbacks(oldLocation, _locations.current)
+    handleCallbacks(oldLocation, getState().locations.current)
     return true
 }
 
@@ -232,17 +241,21 @@ exports.createState = (filePath, internalTarget, scrollPosition = 0) => {
 }
 
 exports.setCurrentScrollPosition = scrollPosition => {
-    if (_locations.current) {
-        _locations.current.scrollPosition = scrollPosition
+    if (getState().locations.current) {
+        getState().locations.current.scrollPosition = scrollPosition
     }
 }
 
 exports.currentFilePath = currentFilePath
 
-exports.hasCurrentLocation = () => Boolean(_locations.current)
+exports.hasCurrentLocation = () => Boolean(getState().locations.current)
 
 exports.canGoBack = canGoBack
 
 exports.canGoForward = canGoForward
 
-exports.isInitialized = () => _isInitialized
+exports.isInitialized = () => getState().isInitialized
+
+exports.discardState = contextId => {
+    _navigationStates.delete(contextId)
+}

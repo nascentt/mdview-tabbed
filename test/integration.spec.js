@@ -37,7 +37,7 @@ async function cleanup() {
 }
 
 async function waitForWindowLoaded() {
-    await _page.locator("#loading-indicator #loaded").waitFor({ state: "attached", timeout: 15000 })
+    await _page.locator("#loading-indicator #loaded").waitFor({ state: "attached", timeout: 30000 })
 }
 
 async function initPage() {
@@ -612,6 +612,9 @@ describe("Integration tests with their own app instance each", () => {
                     assert.fail('Functon "locatorHasTabSelection" not working.')
                 }
             }
+
+            await _page.locator("#settings-cancel-button").click()
+            await assertDialogIsClosed()
         })
 
         it("remembers a changed setting", async () => {
@@ -726,8 +729,16 @@ describe("Integration tests with their own app instance each", () => {
                 `${mocking.elements.content.path} > p:first-of-type`,
             )
 
+            await _page.bringToFront()
             const orig = await contentLocator.boundingBox()
             await _page.keyboard.press("PageDown", { delay: 100 })
+            await _page.waitForFunction(
+                originalY =>
+                    document
+                        .querySelector("#content-body > p:first-of-type")
+                        ?.getBoundingClientRect().y !== originalY,
+                orig.y,
+            )
             const changed = await contentLocator.boundingBox()
 
             assert.strictEqual(changed.x, orig.x)

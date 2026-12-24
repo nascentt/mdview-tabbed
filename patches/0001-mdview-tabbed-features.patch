@@ -1,10 +1,10 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 290c658..b6fa92d 100644
+index c0dbfa3..eef4a5c 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -2,6 +2,14 @@
+@@ -4,6 +4,15 @@
  
- ## Current
+ ...
  
 +### MDView Tabbed downstream additions
 +
@@ -12,11 +12,12 @@ index 290c658..b6fa92d 100644
 +- Added per-tab Back/Forward history and scroll-position retention, and middle-click local links to open tabs.
 +- Opening a document already in a tab prompts to reload the existing tab or cancel.
 +- Persisted the open file list and selected tab across relaunches; an explicit launch file takes precedence, otherwise the bundled README is the fallback when no valid session exists.
-+- De-duplicated Recent Files by canonical path and clean up duplicates already stored.
++- De-duplicated Recent Files by canonical path.
++- Replaced blue-tinted tab colors with a neutral palette matching the dark menu bar; removed active-tab accent strokes and reduced tab font size/height.
 +
- ### Document icon (issue [#83](https://github.com/c3er/mdview/issues/83))
+ ## [4.0.2 UI improvements, bugfixes](https://github.com/c3er/mdview/releases/tag/v4.0.2)
  
- There is now a dedicated icon for Markdown documents.
+ **Note:** The file `mdview-4.0.2-arm64.dmg` was marked as malicious on VirusTotal by "Microsoft" as "Trojan:Script/Wacatac.C!ml".
 diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
 index 10fc4a7..dfbaeeb 100644
 --- a/CONTRIBUTING.md
@@ -34,23 +35,32 @@ index 10fc4a7..dfbaeeb 100644
  
 diff --git a/PATCHING.md b/PATCHING.md
 new file mode 100644
-index 0000000..094600d
+index 0000000..c34ed82
 --- /dev/null
 +++ b/PATCHING.md
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,35 @@
 +# Keeping the MDView Tabbed patch portable
 +
-+This checkout is based on c3er/MDView tag `v4.0.2`. The `origin` remote points to the maintained fork, `https://github.com/nascentt/mdview-tabbed.git`; `upstream` stays pointed at `https://github.com/c3er/mdview.git`. Custom work belongs on `custom/mdview-4.0.2`.
++This downstream fork began at c3er/MDView `v4.0.2` and now includes upstream master through commit `ec12098` (the 4.0.3 development baseline). The `origin` remote points to the maintained fork, `https://github.com/nascentt/mdview-tabbed.git`; `upstream` stays pointed at `https://github.com/c3er/mdview.git`. Custom work belongs on `custom/mdview-4.0.2`.
 +
-+A ready-to-apply source patch is kept at `patches/0001-mdview-tabbed-features.patch`. It is generated from the v4.0.2 base, so apply it to a fresh v4.0.2 checkout with:
++A complete downstream source patch is kept at `patches/0001-mdview-tabbed-features.patch`. It is generated against upstream master commit `ec12098`, so apply it to that base (or a checkout with the same tree). Copy the patch file into the base checkout, then run:
 +
 +```sh
-+git switch --detach v4.0.2
-+git switch -c custom/mdview-4.0.2
++git fetch upstream
++git switch --detach ec12098
++git switch -c custom/mdview-tabbed
 +git apply patches/0001-mdview-tabbed-features.patch
 +```
 +
-+When upstream changes, fetch its tags, check out the desired upstream tag on a new branch, then try `git apply --3way` with the patch and resolve any conflicts. Re-run the tests and review the rendered UI before exporting a refreshed patch.
++To move the changes to a later upstream master, first try `git apply --3way` against the desired upstream commit and resolve any conflicts. Re-run the tests and review the rendered UI before exporting a refreshed patch. The patch file itself is excluded from the generated patch to avoid recursive inclusion.
++
++To refresh the patch from the current upstream master base and the fork working tree, run:
++
++```sh
++git diff --binary upstream/master -- . ':(exclude)patches/0001-mdview-tabbed-features.patch' > patches/0001-mdview-tabbed-features.patch
++```
++
++This generated diff records the complete downstream changes relative to the chosen upstream base, including the latest UI styling.
 +
 +## Local validation
 +
@@ -110,20 +120,36 @@ index 240e13f..333b0de 100644
  
  - `/S` runs the setup silently, i.e. in the background, without UI and without asking any questions.
 diff --git a/app/css/screen.css b/app/css/screen.css
-index 4502a22..82b5989 100644
+index 4502a22..a150a85 100644
 --- a/app/css/screen.css
 +++ b/app/css/screen.css
-@@ -58,6 +58,100 @@
+@@ -12,9 +12,15 @@
+     --shadow-top-dark: inset 0 6px 4px -4px rgba(0, 0, 0, 0.5);
+     --shadow-top-light: inset 0 4px 4px -4px rgba(0, 0, 0, 0.4);
+     --status-bar-height: 20px;
++    --tab-strip-height: 28px;
+     --strong-highlight-dark-color: #777;
+     --strong-highlight-light-color: #aaa;
+     --text-dark-color: #f8f8f2;
++    --tab-active-bg: #fff;
++    --tab-control-hover-bg: #d0d0d0;
++    --tab-hover-bg: #dedede;
++    --tab-strip-bg: #e7e7e7;
++    --tab-text-color: #222;
+     --warn-text-dark-bgcolor: #ff0;
+     --warn-text-dark-color: #f00;
+     --warn-text-light-bgcolor: #f00;
+@@ -58,6 +64,99 @@
      padding: 0;
  }
  
 +#tab-strip {
 +    align-items: stretch;
-+    background: #c6e2e7;
++    background: var(--tab-strip-bg);
 +    border-bottom: 1px solid var(--border-color);
 +    box-sizing: border-box;
 +    display: flex;
-+    height: 32px;
++    height: var(--tab-strip-height);
 +    left: 0;
 +    padding: 0 8px 0 0;
 +    position: fixed;
@@ -153,26 +179,25 @@ index 4502a22..82b5989 100644
 +    border-bottom: 0;
 +    border-radius: 0;
 +    box-sizing: border-box;
-+    color: #202124;
++    color: var(--tab-text-color);
 +    cursor: default;
 +    display: flex;
 +    flex: 0 1 230px;
-+    gap: 8px;
++    font-size: 10pt;
++    gap: 6px;
 +    justify-content: space-between;
 +    max-width: 250px;
 +    min-width: 140px;
-+    padding: 0 10px;
++    padding: 0 8px;
 +    user-select: none;
 +}
 +
 +.document-tab:hover:not(.active) {
-+    background: #d6ebee;
++    background: var(--tab-hover-bg);
 +}
 +
 +.document-tab.active {
-+    background: #eef6fa;
-+    border-color: #bfd3d9;
-+    color: #202124;
++    background: var(--tab-active-bg);
 +}
 +
 +.document-tab-label {
@@ -189,89 +214,77 @@ index 4502a22..82b5989 100644
 +    background: transparent;
 +    border: 0;
 +    border-radius: 50%;
-+    color: #202124;
++    color: var(--tab-text-color);
 +    cursor: default;
 +    display: inline-flex;
 +    flex: 0 0 auto;
-+    height: 26px;
++    height: 20px;
 +    justify-content: center;
 +    line-height: 1;
 +    margin: auto 2px;
 +    padding: 0;
-+    width: 26px;
++    width: 20px;
 +}
 +
 +#new-tab-button {
-+    font-size: 20px;
++    font-size: 18px;
 +    margin-left: 8px;
 +}
 +
 +#new-tab-button:hover,
 +.document-tab-close:hover {
-+    background: #e2e7e8;
++    background: var(--tab-control-hover-bg);
 +}
 +
  div#status-bar {
      background-color: #fff;
      border-top: var(--border-width) solid var(--border-color);
-@@ -85,7 +179,7 @@ div#menu-border {
+@@ -85,7 +184,7 @@ div#menu-border {
      left: 0;
      position: fixed;
      right: 0;
 -    top: 0;
-+    top: 32px;
++    top: var(--tab-strip-height);
      z-index: 1000;
  }
  
-@@ -105,7 +199,7 @@ div#blocked-content-info {
+@@ -105,7 +204,7 @@ div#blocked-content-info {
      position: fixed;
      right: 0;
      text-align: left center;
 -    top: 0;
-+    top: 33px;
++    top: calc(var(--tab-strip-height) + var(--border-width));
      z-index: 1000;
  }
  
-@@ -198,7 +292,7 @@ input[type="number"]::-webkit-outer-spin-button {
+@@ -198,7 +297,7 @@ input[type="number"]::-webkit-outer-spin-button {
  main#content {
      display: flex;
      position: fixed;
 -    top: 0;
-+    top: 33px;
++    top: calc(var(--tab-strip-height) + var(--border-width));
      bottom: 0;
      left: 0;
      right: 0;
-@@ -350,6 +444,30 @@ div#settings-dialog-scroll-container {
+@@ -349,6 +448,18 @@ div#settings-dialog-scroll-container {
+     }
  }
  
++html.dark-theme {
++    --tab-active-bg: #303030;
++    --tab-control-hover-bg: #3a3a3a;
++    --tab-hover-bg: #292929;
++    --tab-strip-bg: #1f1f1f;
++    --tab-text-color: #d0d0d0;
++}
++
++html.dark-theme #tab-strip {
++    border-bottom-color: var(--dark-border-color);
++}
++
  @media (prefers-color-scheme: dark) {
-+    #tab-strip {
-+        background: #292a2d;
-+        border-bottom-color: var(--dark-border-color);
-+    }
-+
-+    .document-tab {
-+        color: var(--text-dark-color);
-+    }
-+
-+    .document-tab.active {
-+        background: #1e1f22;
-+        border-color: var(--dark-border-color);
-+    }
-+
-+    #new-tab-button,
-+    .document-tab-close {
-+        color: var(--text-dark-color);
-+    }
-+
-+    #new-tab-button:hover,
-+    .document-tab-close:hover {
-+        background: #45464a;
-+    }
-+
      body {
          scrollbar-color: #555 #222;
-     }
 diff --git a/app/index.html b/app/index.html
 index 17cb236..5d8cb84 100644
 --- a/app/index.html
@@ -404,7 +417,7 @@ index a218be3..e9b9b29 100644
      navigation.register(ADD_TO_FILE_HISTORY_NAV_ID, () => addFile(navigation.currentFilePath()))
      ipc.listen(ipc.messages.clearFileHistory, clear)
 diff --git a/app/lib/ipcShared.js b/app/lib/ipcShared.js
-index 7dada80..aefe219 100644
+index 7dada80..38a89a4 100644
 --- a/app/lib/ipcShared.js
 +++ b/app/lib/ipcShared.js
 @@ -23,8 +23,20 @@ exports.messages = {
@@ -428,6 +441,14 @@ index 7dada80..aefe219 100644
      prepareReload: "prepare-reload",
      print: "print",
      reloadPrepared: "reload-prepared",
+@@ -44,6 +56,7 @@ exports.messages = {
+     updateBlockedContents: "update-blocked-contents",
+     updateBlockedContentsRequest: "update-blocked-contents-request",
+     updateSettings: "update-settings",
++    updateTabTheme: "update-tab-theme",
+     updateToc: "update-toc",
+     viewRawText: "view-raw-text",
+     zoomIn: "zoom-in",
 diff --git a/app/lib/navigationMain.js b/app/lib/navigationMain.js
 index b35e373..b64ca5c 100644
 --- a/app/lib/navigationMain.js
@@ -1057,10 +1078,10 @@ index 0000000..f6e7e33
 +exports.getOpenTabs = () => tabs.map(tab => ({ id: tab.id, filePath: tab.filePath }))
 diff --git a/app/lib/tabsRenderer.js b/app/lib/tabsRenderer.js
 new file mode 100644
-index 0000000..0a0f392
+index 0000000..0677cfd
 --- /dev/null
 +++ b/app/lib/tabsRenderer.js
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,79 @@
 +"use strict"
 +
 +const ipc = require("./ipcRenderer")
@@ -1106,6 +1127,10 @@ index 0000000..0a0f392
 +    documentRef = document
 +    tabList = document.getElementById("tab-list")
 +
++    ipc.listen(ipc.messages.updateTabTheme, isDark =>
++        document.documentElement.classList.toggle("dark-theme", isDark),
++    )
++
 +    document.getElementById("new-tab-button").onclick = () =>
 +        ipc.send(ipc.messages.openNewTab, currentScrollPosition())
 +
@@ -1137,7 +1162,7 @@ index 0000000..0a0f392
 +
 +exports.currentScrollPosition = currentScrollPosition
 diff --git a/app/main.js b/app/main.js
-index d30b3a2..808d172 100644
+index d30b3a2..1ab4222 100644
 --- a/app/main.js
 +++ b/app/main.js
 @@ -23,6 +23,7 @@ const search = require("./lib/searchMain")
@@ -1203,7 +1228,25 @@ index d30b3a2..808d172 100644
                      },
                  },
                  {
-@@ -510,7 +491,9 @@ electron.app.whenReady().then(() => {
+@@ -449,6 +430,7 @@ function createWindow() {
+     mainWindow.on("close", () => storeWindowPosition(mainWindow.getBounds()))
+     mainWindow.on("closed", () => (_mainWindow = null))
+     mainWindow.webContents.on("did-finish-load", () => {
++        ipc.send(ipc.messages.updateTabTheme, electron.nativeTheme.shouldUseDarkColors)
+         if (_isReloading) {
+             restoreScrollPosition()
+             _isReloading = false
+@@ -505,12 +487,19 @@ electron.app.whenReady().then(() => {
+     _mainWindow = createWindow()
+ 
+     ipc.init(_mainWindow)
++    electron.nativeTheme.on("updated", () => {
++        if (_mainWindow) {
++            ipc.send(ipc.messages.updateTabTheme, electron.nativeTheme.shouldUseDarkColors)
++        }
++    })
+     navigation.init(_mainMenu)
+     encodingLib.init(_mainMenu)
      contentBlocking.init(_mainMenu)
      rawText.init(_mainMenu)
      search.init(_mainMenu)
@@ -1214,7 +1257,7 @@ index d30b3a2..808d172 100644
      about.init(_mainMenu)
  
      electron.app.on("activate", ensureWindowExists)
-@@ -532,7 +515,7 @@ electron.app.on("open-file", (event, path) => {
+@@ -532,7 +521,7 @@ electron.app.on("open-file", (event, path) => {
      event.preventDefault()
      if (navigation.isInitialized()) {
          ensureWindowExists()
@@ -1223,7 +1266,7 @@ index d30b3a2..808d172 100644
      } else {
          _finderFilePath = path
      }
-@@ -540,13 +523,18 @@ electron.app.on("open-file", (event, path) => {
+@@ -540,13 +529,18 @@ electron.app.on("open-file", (event, path) => {
  
  ipc.listen(ipc.messages.finishLoad, () => {
      const filePath = determineCurrentFilePath()
@@ -1243,7 +1286,7 @@ index d30b3a2..808d172 100644
      }
  
      if (_finderFilePath) {
-@@ -618,7 +606,8 @@ setInterval(() => {
+@@ -618,7 +612,8 @@ setInterval(() => {
  
  navigation.register(UPDATE_FILE_TIME_NAV_ID, lastModificationTime => {
      const time = _lastModificationTime
@@ -1266,7 +1309,7 @@ index 040d7a8..ae8519b 100644
  const MAC_ICON = "app/assets/icon/md.icns"
  const DOCUMENT_ICON = "app/assets/icon/md_file" // Electron-builder appends .icns .ico automatically
 diff --git a/package.json b/package.json
-index 67cd80f..8d6068f 100644
+index ac30562..145d29f 100644
 --- a/package.json
 +++ b/package.json
 @@ -1,22 +1,23 @@
@@ -1274,7 +1317,7 @@ index 67cd80f..8d6068f 100644
 -  "name": "mdview",
 +  "name": "mdview-tabbed",
 +  "productName": "MDView Tabbed",
-   "version": "4.0.2",
+   "version": "4.0.3",
 -  "description": "Standalone Markdown Viewer",
 +  "description": "MDView with tabbed Markdown document browsing",
    "keywords": [

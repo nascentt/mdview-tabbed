@@ -6,6 +6,7 @@ const STEP = 0.1
 const MIN_FACTOR = 0.1
 
 let _applicationSettings
+let _listenersInitialized = false
 
 function set(factor) {
     settings.setZoom(factor)
@@ -31,8 +32,12 @@ exports.init = () => {
     _applicationSettings = storage.loadApplicationSettings()
     set(_applicationSettings.zoom)
 
-    ipc.listen(ipc.messages.zoomIn, zoomIn)
-    ipc.listen(ipc.messages.zoomOut, zoomOut)
+    const generation = ipc.initGeneration?.() ?? 0
+    if (!_listenersInitialized || _listenersInitialized.generation !== generation) {
+        ipc.listen(ipc.messages.zoomIn, zoomIn)
+        ipc.listen(ipc.messages.zoomOut, zoomOut)
+        _listenersInitialized = { generation }
+    }
 }
 
 exports.in = zoomIn

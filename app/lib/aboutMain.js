@@ -7,12 +7,29 @@ const packageJson = require("./packageJsonMain")
 
 const ABOUT_DIALOG_MENU_ID = "about"
 
+const _menus = new Map()
+let _listenersInitialized = false
+
+function mainMenu() {
+    return _menus.get(ipc.currentContextId?.() ?? "default")
+}
+
 exports.ABOUT_DIALOG_MENU_ID = ABOUT_DIALOG_MENU_ID
 
-exports.init = mainMenu =>
-    ipc.listen(ipc.messages.aboutDialogIsOpen, isOpen =>
-        menu.setEnabled(mainMenu, ABOUT_DIALOG_MENU_ID, !isOpen),
-    )
+exports.init = mainMenuToRegister => {
+    _menus.set(ipc.currentContextId?.() ?? "default", mainMenuToRegister)
+
+    const generation = ipc.initGeneration?.() ?? 0
+    if (!_listenersInitialized || _listenersInitialized.generation !== generation) {
+        ipc.listen(ipc.messages.aboutDialogIsOpen, isOpen => {
+            const menuToUpdate = mainMenu()
+            if (menuToUpdate) {
+                menu.setEnabled(menuToUpdate, ABOUT_DIALOG_MENU_ID, !isOpen)
+            }
+        })
+        _listenersInitialized = { generation }
+    }
+}
 
 exports.open = () => {
     const packageInfo = packageJson.obj()

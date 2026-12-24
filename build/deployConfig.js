@@ -22,6 +22,7 @@ module.exports = {
         "!test/*",
         "!build/*",
         "!tmp/*",
+        "!dist/**",
         "!.eslintrc.js",
         "!.prettier*",
         "!tmp.md",

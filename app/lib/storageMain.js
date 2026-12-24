@@ -454,23 +454,75 @@ class OpenTabs extends StorageBase {
         super(0, storageDir, storageFile)
     }
 
-    load() {
-        const filePaths = Array.isArray(this._data.filePaths) ? this._data.filePaths : []
-        return filePaths.length
-            ? { filePaths: [...filePaths], activeIndex: this._data.activeIndex ?? 0 }
-            : null
+    _windows() {
+        if (!this._data.windows || typeof this._data.windows !== "object") {
+            this._data.windows = {}
+            if (Array.isArray(this._data.filePaths) && this._data.filePaths.length > 0) {
+                this._data.windows.default = {
+                    filePaths: this._data.filePaths,
+                    activeIndex: this._data.activeIndex ?? 0,
+                }
+                delete this._data.filePaths
+                delete this._data.activeIndex
+            }
+        }
+        return this._data.windows
     }
 
-    save(openTabs) {
-        this._data.filePaths = [...openTabs.filePaths]
-        this._data.activeIndex = openTabs.activeIndex
+    load(contextId = "default") {
+        const saved = this._windows()[contextId]
+        const filePaths = Array.isArray(saved?.filePaths) ? saved.filePaths : []
+        if (!filePaths.length) {
+            return null
+        }
+        const result = { filePaths: [...filePaths], activeIndex: saved.activeIndex ?? 0 }
+        if (saved.bounds !== undefined) {
+            result.bounds = saved.bounds
+        }
+        return result
+    }
+
+    loadAll() {
+        return Object.entries(this._windows())
+            .filter(([, saved]) => Array.isArray(saved?.filePaths) && saved.filePaths.length > 0)
+            .map(([contextId, saved]) => {
+                const result = {
+                    contextId,
+                    filePaths: [...saved.filePaths],
+                    activeIndex: saved.activeIndex ?? 0,
+                }
+                if (saved.bounds !== undefined) {
+                    result.bounds = saved.bounds
+                }
+                return result
+            })
+    }
+
+    save(contextId, openTabs) {
+        const previous = this._windows()[contextId]
+        this._windows()[contextId] = {
+            filePaths: [...openTabs.filePaths],
+            activeIndex: openTabs.activeIndex,
+            bounds: openTabs.bounds ?? previous?.bounds,
+        }
         this._save()
     }
 
-    clear() {
-        delete this._data.filePaths
-        delete this._data.activeIndex
+    clear(contextId = "default") {
+        delete this._windows()[contextId]
         this._save()
+    }
+
+    saveBounds(contextId, bounds) {
+        const current = this._windows()[contextId]
+        if (current) {
+            current.bounds = bounds
+            this._save()
+        }
+    }
+
+    remove(contextId) {
+        this.clear(contextId)
     }
 }
 
@@ -597,11 +649,21 @@ function openTabsStorage() {
     return _openTabs ?? (_openTabs = new OpenTabs(_dataDir, OPEN_TABS_FILE))
 }
 
-exports.loadOpenTabs = () => openTabsStorage().load()
+exports.loadOpenTabs = contextId => openTabsStorage().load(contextId)
 
-exports.saveOpenTabs = openTabs => openTabsStorage().save(openTabs)
+exports.loadAllOpenTabs = () => openTabsStorage().loadAll()
 
-exports.clearOpenTabs = () => openTabsStorage().clear()
+exports.saveOpenTabs = (contextId, openTabs) => {
+    if (typeof contextId !== "string") {
+        openTabs = contextId
+        contextId = "default"
+    }
+    return openTabsStorage().save(contextId, openTabs)
+}
+
+exports.saveWindowBounds = (contextId, bounds) => openTabsStorage().saveBounds(contextId, bounds)
+
+exports.clearOpenTabs = contextId => openTabsStorage().clear(contextId)
 
 exports.loadContentBlocking = () =>
     _contentBlocking ?? (_contentBlocking = new ContentBlocking(_dataDir, CONTENT_BLOCKING_FILE))

@@ -12,9 +12,15 @@
     --shadow-top-dark: inset 0 6px 4px -4px rgba(0, 0, 0, 0.5);
     --shadow-top-light: inset 0 4px 4px -4px rgba(0, 0, 0, 0.4);
     --status-bar-height: 20px;
+    --tab-strip-height: 28px;
     --strong-highlight-dark-color: #777;
     --strong-highlight-light-color: #aaa;
     --text-dark-color: #f8f8f2;
+    --tab-active-bg: #fff;
+    --tab-control-hover-bg: #d0d0d0;
+    --tab-hover-bg: #dedede;
+    --tab-strip-bg: #e7e7e7;
+    --tab-text-color: #222;
     --warn-text-dark-bgcolor: #ff0;
     --warn-text-dark-color: #f00;
     --warn-text-light-bgcolor: #f00;
@@ -60,11 +66,11 @@
 
 #tab-strip {
     align-items: stretch;
-    background: #c6e2e7;
+    background: var(--tab-strip-bg);
     border-bottom: 1px solid var(--border-color);
     box-sizing: border-box;
     display: flex;
-    height: 32px;
+    height: var(--tab-strip-height);
     left: 0;
     padding: 0 8px 0 0;
     position: fixed;
@@ -94,26 +100,25 @@
     border-bottom: 0;
     border-radius: 0;
     box-sizing: border-box;
-    color: #202124;
+    color: var(--tab-text-color);
     cursor: default;
     display: flex;
     flex: 0 1 230px;
-    gap: 8px;
+    font-size: 10pt;
+    gap: 6px;
     justify-content: space-between;
     max-width: 250px;
     min-width: 140px;
-    padding: 0 10px;
+    padding: 0 8px;
     user-select: none;
 }
 
 .document-tab:hover:not(.active) {
-    background: #d6ebee;
+    background: var(--tab-hover-bg);
 }
 
 .document-tab.active {
-    background: #eef6fa;
-    border-color: #bfd3d9;
-    color: #202124;
+    background: var(--tab-active-bg);
 }
 
 .document-tab-label {
@@ -130,26 +135,26 @@
     background: transparent;
     border: 0;
     border-radius: 50%;
-    color: #202124;
+    color: var(--tab-text-color);
     cursor: default;
     display: inline-flex;
     flex: 0 0 auto;
-    height: 26px;
+    height: 20px;
     justify-content: center;
     line-height: 1;
     margin: auto 2px;
     padding: 0;
-    width: 26px;
+    width: 20px;
 }
 
 #new-tab-button {
-    font-size: 20px;
+    font-size: 18px;
     margin-left: 8px;
 }
 
 #new-tab-button:hover,
 .document-tab-close:hover {
-    background: #e2e7e8;
+    background: var(--tab-control-hover-bg);
 }
 
 div#status-bar {
@@ -179,7 +184,7 @@ div#menu-border {
     left: 0;
     position: fixed;
     right: 0;
-    top: 32px;
+    top: var(--tab-strip-height);
     z-index: 1000;
 }
 
@@ -199,7 +204,7 @@ div#blocked-content-info {
     position: fixed;
     right: 0;
     text-align: left center;
-    top: 33px;
+    top: calc(var(--tab-strip-height) + var(--border-width));
     z-index: 1000;
 }
 
@@ -292,7 +297,7 @@ input[type="number"]::-webkit-outer-spin-button {
 main#content {
     display: flex;
     position: fixed;
-    top: 33px;
+    top: calc(var(--tab-strip-height) + var(--border-width));
     bottom: 0;
     left: 0;
     right: 0;
@@ -443,31 +448,19 @@ div#settings-dialog-scroll-container {
     }
 }
 
+html.dark-theme {
+    --tab-active-bg: #303030;
+    --tab-control-hover-bg: #3a3a3a;
+    --tab-hover-bg: #292929;
+    --tab-strip-bg: #1f1f1f;
+    --tab-text-color: #d0d0d0;
+}
+
+html.dark-theme #tab-strip {
+    border-bottom-color: var(--dark-border-color);
+}
+
 @media (prefers-color-scheme: dark) {
-    #tab-strip {
-        background: #292a2d;
-        border-bottom-color: var(--dark-border-color);
-    }
-
-    .document-tab {
-        color: var(--text-dark-color);
-    }
-
-    .document-tab.active {
-        background: #1e1f22;
-        border-color: var(--dark-border-color);
-    }
-
-    #new-tab-button,
-    .document-tab-close {
-        color: var(--text-dark-color);
-    }
-
-    #new-tab-button:hover,
-    .document-tab-close:hover {
-        background: #45464a;
-    }
-
     body {
         scrollbar-color: #555 #222;
     }

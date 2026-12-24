@@ -9,11 +9,15 @@ const RECENT_FILES_MENU_ID = "recent-files"
 const REMOVE_RECENT_FILES_MENU_ID = "remove-recent-files"
 const ADD_TO_FILE_HISTORY_NAV_ID = "add-to-file-history"
 
-let _mainMenu
+const _menus = new Map()
+let _listenersInitialized = false
 
-function updateMenu() {
+function updateMenuFor(menuToUpdate) {
+    if (!menuToUpdate) {
+        return
+    }
     const fileHistory = storage.loadFileHistory()
-    const subMenu = _mainMenu.getMenuItemById(RECENT_FILES_MENU_ID).submenu
+    const subMenu = menuToUpdate.getMenuItemById(RECENT_FILES_MENU_ID).submenu
 
     // Workaround: it is not easily possible to remove existing menu items.
     // Instead, make all menu items invisible and add the updated file history list to the menu.
@@ -21,20 +25,32 @@ function updateMenu() {
         menuItem.visible = false
     }
     for (const filePath of fileHistory.filePaths) {
+        const contextId = ipc.currentContextId?.() ?? "default"
         subMenu.append(
             new electron.MenuItem({
                 label: filePath,
                 click() {
-                    navigation.go(filePath)
+                    const openRecent = () => navigation.go(filePath)
+                    if (ipc.withContext) {
+                        ipc.withContext(contextId, openRecent)
+                    } else {
+                        openRecent()
+                    }
                 },
             }),
         )
     }
 
-    menu.setEnabled(_mainMenu, REMOVE_RECENT_FILES_MENU_ID, fileHistory.hasFiles())
+    menu.setEnabled(menuToUpdate, REMOVE_RECENT_FILES_MENU_ID, fileHistory.hasFiles())
 
     // Additional workaround for macOS
-    electron.Menu.setApplicationMenu(_mainMenu)
+    electron.Menu.setApplicationMenu(menuToUpdate)
+}
+
+function updateMenu() {
+    for (const menuToUpdate of _menus.values()) {
+        updateMenuFor(menuToUpdate)
+    }
 }
 
 function addFile(filePath) {
@@ -51,8 +67,8 @@ exports.RECENT_FILES_MENU_ID = RECENT_FILES_MENU_ID
 
 exports.REMOVE_RECENT_FILES_MENU_ID = REMOVE_RECENT_FILES_MENU_ID
 
-exports.init = (mainMenu, initialFilePath, electronMock) => {
-    _mainMenu = mainMenu
+exports.init = (mainMenuToRegister, initialFilePath, electronMock) => {
+    _menus.set(ipc.currentContextId?.() ?? "default", mainMenuToRegister)
     electron = electronMock ?? require("electron")
 
     if (initialFilePath) {
@@ -60,7 +76,12 @@ exports.init = (mainMenu, initialFilePath, electronMock) => {
     }
 
     navigation.register(ADD_TO_FILE_HISTORY_NAV_ID, () => addFile(navigation.currentFilePath()))
-    ipc.listen(ipc.messages.clearFileHistory, clear)
+
+    const generation = ipc.initGeneration?.() ?? 0
+    if (!_listenersInitialized || _listenersInitialized.generation !== generation) {
+        ipc.listen(ipc.messages.clearFileHistory, clear)
+        _listenersInitialized = { generation }
+    }
 }
 
 exports.clear = clear

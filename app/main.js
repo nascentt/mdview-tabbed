@@ -3,7 +3,6 @@
 const fs = require("fs")
 const path = require("path")
 
-const childProcess = require("child_process")
 const electron = require("electron")
 const remote = require("@electron/remote/main")
 
@@ -36,11 +35,41 @@ let _finderFilePath
 
 let _mainWindow
 let _mainMenu
+let _isSessionEnding = false
+let _openFilePickerOnStartup = false
 
-let _lastModificationTime
+const _windowStates = new Map()
+let _nextWindowContextNumber = 2
 
-let _isReloading = false
-let _scrollPosition = 0
+function windowState(contextId) {
+    if (!_windowStates.has(contextId)) {
+        _windowStates.set(contextId, {
+            isReloading: false,
+            scrollPosition: 0,
+            lastModificationTime: null,
+            isInitialized: false,
+            initialFilePath: null,
+            internalTarget: null,
+            shouldRestoreOpenTabs: false,
+            isFirstWindow: false,
+        })
+    }
+    return _windowStates.get(contextId)
+}
+
+function currentWindowState() {
+    return windowState(ipc.currentContextId())
+}
+
+function focusedWindow() {
+    return ipc.getWindow?.() ?? electron.BrowserWindow.getFocusedWindow() ?? _mainWindow
+}
+
+const _menus = new Map()
+
+function currentMenu() {
+    return _menus.get(ipc.currentContextId()) ?? _mainMenu
+}
 
 let _applicationSettings
 
@@ -70,15 +99,6 @@ function storeWindowPosition(windowPosition) {
     }
 }
 
-function createChildWindow(filePath, internalTarget) {
-    const processName = process.argv[0]
-    const args = processName.includes("electron") ? [".", filePath] : [filePath]
-    if (internalTarget !== undefined) {
-        args.push(internalTarget)
-    }
-    childProcess.spawn(processName, args)
-}
-
 function reload(isFileModification, encoding) {
     ipc.send(
         ipc.messages.prepareReload,
@@ -88,7 +108,13 @@ function reload(isFileModification, encoding) {
 }
 
 function restoreScrollPosition() {
-    ipc.send(ipc.messages.restorePosition, _scrollPosition)
+    ipc.send(ipc.messages.restorePosition, currentWindowState().scrollPosition)
+}
+
+function closeAllWindows() {
+    for (const window of electron.BrowserWindow.getAllWindows()) {
+        window.close()
+    }
 }
 
 function createMainMenu() {
@@ -132,6 +158,15 @@ function createMainMenu() {
             label: "&File",
             submenu: [
                 {
+                    label: "&New Window",
+                    id: "new-window",
+                    accelerator: "CmdOrCtrl+Shift+N",
+                    click() {
+                        createWindowWithContext({})
+                    },
+                },
+                { type: "separator" },
+                {
                     label: "Open in &New Tab...",
                     accelerator: "CmdOrCtrl+O",
                     click() {
@@ -174,7 +209,7 @@ function createMainMenu() {
                           {
                               label: "&Quit",
                               click() {
-                                  _mainWindow?.close()
+                                  electron.app.quit()
                               },
                           },
                       ]
@@ -296,7 +331,7 @@ function createMainMenu() {
                             type: "checkbox",
                             click() {
                                 toc.setVisibilityForApplication(
-                                    menu.getChecked(_mainMenu, toc.SHOW_FOR_ALL_DOCS_MENU_ID),
+                                    menu.getChecked(currentMenu(), toc.SHOW_FOR_ALL_DOCS_MENU_ID),
                                 )
                             },
                         },
@@ -307,7 +342,7 @@ function createMainMenu() {
                             type: "checkbox",
                             click() {
                                 toc.setVisibilityForDocument(
-                                    menu.getChecked(_mainMenu, toc.SHOW_FOR_THIS_DOC_MENU_ID),
+                                    menu.getChecked(currentMenu(), toc.SHOW_FOR_THIS_DOC_MENU_ID),
                                 )
                             },
                         },
@@ -370,7 +405,7 @@ function createMainMenu() {
                     label: "&Developer Tools",
                     accelerator: "F10",
                     click() {
-                        _mainWindow.webContents.openDevTools()
+                        focusedWindow()?.webContents.openDevTools()
                     },
                 },
                 {
@@ -380,6 +415,12 @@ function createMainMenu() {
                             label: "Throw e&xception",
                             click() {
                                 throw new Error("An exception")
+                            },
+                        },
+                        {
+                            label: "Close &All Windows",
+                            click() {
+                                closeAllWindows()
                             },
                         },
                         {
@@ -411,8 +452,18 @@ function createMainMenu() {
     ])
 }
 
-function createWindow() {
-    const windowPosition = loadWindowPosition()
+function createWindow(options = {}) {
+    const contextId =
+        options.contextId ??
+        (electron.BrowserWindow.getAllWindows().length === 0 && !_mainWindow
+            ? "default"
+            : `window-${_nextWindowContextNumber++}`)
+    const numericSuffix = /^window-(\d+)$/.exec(contextId)?.[1]
+    if (numericSuffix !== undefined) {
+        _nextWindowContextNumber = Math.max(_nextWindowContextNumber, Number(numericSuffix) + 1)
+    }
+    const isFirstWindow = !_mainWindow && electron.BrowserWindow.getAllWindows().length === 0
+    const windowPosition = options.bounds ?? loadWindowPosition()
     const mainWindow = new electron.BrowserWindow({
         x: windowPosition.x,
         y: windowPosition.y,
@@ -427,13 +478,45 @@ function createWindow() {
             contextIsolation: false,
         },
     })
-    mainWindow.on("close", () => storeWindowPosition(mainWindow.getBounds()))
-    mainWindow.on("closed", () => (_mainWindow = null))
-    mainWindow.webContents.on("did-finish-load", () => {
-        if (_isReloading) {
-            restoreScrollPosition()
-            _isReloading = false
+    ipc.registerWindow(contextId, mainWindow)
+    if (isFirstWindow) {
+        _mainWindow = mainWindow
+    }
+    const state = windowState(contextId)
+    state.isFirstWindow = isFirstWindow
+    mainWindow.on("query-session-end", () => {
+        _isSessionEnding = true
+    })
+    mainWindow.on("session-end", () => {
+        _isSessionEnding = true
+    })
+    mainWindow.on("close", () => {
+        ipc.withContext(contextId, () => {
+            storeWindowPosition(mainWindow.getBounds())
+            storage.saveWindowBounds?.(contextId, mainWindow.getBounds())
+        })
+    })
+    mainWindow.on("closed", () => {
+        if (!_isSessionEnding && !electron.app.isQuitting) {
+            storage.clearOpenTabs?.(contextId)
         }
+        ipc.unregisterWindow(contextId)
+        if (_mainWindow === mainWindow) {
+            _mainWindow = electron.BrowserWindow.getAllWindows()[0] ?? null
+        }
+        _menus.delete(contextId)
+        _windowStates.delete(contextId)
+        navigation.discardState?.(contextId)
+        tabs.discardState?.(contextId)
+    })
+    mainWindow.webContents.on("did-finish-load", () => {
+        ipc.withContext(contextId, () => {
+            ipc.send(ipc.messages.updateTabTheme, electron.nativeTheme.shouldUseDarkColors)
+            if (state.isReloading) {
+                restoreScrollPosition()
+                state.isReloading = false
+            }
+        })
     })
     mainWindow.webContents.on("before-input-event", (event, input) => {
         if (input.type !== "keyDown") {
@@ -459,18 +542,118 @@ function createWindow() {
     return mainWindow
 }
 
+function initWindowContext(contextId, initialFilePath) {
+    const menuForWindow = createMainMenu()
+    _menus.set(contextId, menuForWindow)
+    ipc.withContext(contextId, () => {
+        navigation.init(menuForWindow)
+        encodingLib.init(menuForWindow)
+        contentBlocking.init(menuForWindow)
+        rawText.init(menuForWindow)
+        search.init(menuForWindow)
+        tabs.init()
+        fileHistory.init(menuForWindow, initialFilePath)
+        about.init(menuForWindow)
+    })
+    return menuForWindow
+}
+
 function ensureWindowExists() {
     // On macOS it's common to re-create a window in the app when the
     // dock icon is clicked and there are no other windows open.
     if (electron.BrowserWindow.getAllWindows().length === 0) {
-        _mainWindow = createWindow()
-        ipc.reset(_mainWindow)
+        const window = createWindow()
+        const contextId = ipc.contextIdForWindow(window)
+        initWindowContext(contextId, null)
+        if (!_mainMenu) {
+            _mainMenu = _menus.get(contextId)
+            electron.Menu.setApplicationMenu(_mainMenu)
+        }
     }
 }
 
+function createWindowWithContext(options = {}) {
+    const window = createWindow(options)
+    const contextId = ipc.contextIdForWindow(window)
+    const initialFilePath = options.initialFilePath ?? null
+    const state = windowState(contextId)
+    state.initialFilePath = initialFilePath
+    state.internalTarget = options.internalTarget ?? null
+    state.shouldRestoreOpenTabs = Boolean(options.shouldRestoreOpenTabs)
+    const menuForWindow = initWindowContext(contextId, initialFilePath)
+    if (!_mainMenu) {
+        _mainMenu = menuForWindow
+    }
+    electron.Menu.setApplicationMenu(menuForWindow)
+    window.on("focus", () => {
+        electron.Menu.setApplicationMenu(menuForWindow)
+    })
+    return { window, contextId, menuForWindow }
+}
+
+function restoreSavedWindows(savedWindows = storage.loadAllOpenTabs?.() ?? []) {
+    const restored = []
+    for (const savedWindow of savedWindows) {
+        if (!savedWindow.filePaths?.length) {
+            continue
+        }
+        const { window, contextId } = createWindowWithContext({
+            contextId: savedWindow.contextId,
+            bounds: savedWindow.bounds,
+            shouldRestoreOpenTabs: true,
+        })
+        restored.push({ window, contextId })
+    }
+    return restored
+}
+
+const _gotSingleInstanceLock = electron.app.requestSingleInstanceLock?.() ?? true
+
+if (!_gotSingleInstanceLock) {
+    electron.app.quit()
+} else {
+    electron.app.on("second-instance", (_event, argv) => {
+        cli.init(electron)
+        const secondInstanceArgs = cli.parse(argv)
+        const filePath = secondInstanceArgs.hasExplicitFilePath ? secondInstanceArgs.filePath : null
+
+        if (secondInstanceArgs.isNewWindow) {
+            const { window } = createWindowWithContext({
+                initialFilePath: secondInstanceArgs.filePath,
+                internalTarget: secondInstanceArgs.internalTarget,
+            })
+            window.focus()
+            return
+        }
+
+        const targetWindow = focusedWindow()
+        if (!targetWindow) {
+            ensureWindowExists()
+            return
+        }
+        const contextId = ipc.contextIdForWindow(targetWindow)
+        if (!contextId) {
+            return
+        }
+        targetWindow.focus()
+        ipc.withContext(contextId, () => {
+            if (filePath) {
+                tabs.addTab(filePath, secondInstanceArgs.internalTarget, 0)
+            } else if (secondInstanceArgs.isNewTab) {
+                tabs.openFilesDialog(false)
+            }
+        })
+    })
+}
+
 electron.app.whenReady().then(() => {
+    if (!_gotSingleInstanceLock) {
+        return
+    }
     cli.init()
     _cliArgs = cli.parse(process.argv)
+    _openFilePickerOnStartup =
+        _cliArgs.isNewTab && !_cliArgs.isNewWindow && !_cliArgs.hasExplicitFilePath
 
     log.init(_cliArgs.isTest)
     error.init(process)
@@ -480,25 +663,40 @@ electron.app.whenReady().then(() => {
     remote.initialize()
     electron.nativeTheme.themeSource = _applicationSettings.theme
 
-    _mainMenu = createMainMenu()
-    electron.Menu.setApplicationMenu(_mainMenu)
+    ipc.init(null)
+    electron.nativeTheme.on("updated", () => {
+        ipc.sendToAll(ipc.messages.updateTabTheme, electron.nativeTheme.shouldUseDarkColors)
+    })
 
-    _mainWindow = createWindow()
-
-    ipc.init(_mainWindow)
-    navigation.init(_mainMenu)
-    encodingLib.init(_mainMenu)
-    contentBlocking.init(_mainMenu)
-    rawText.init(_mainMenu)
-    search.init(_mainMenu)
-    tabs.init()
     const shouldRestoreOpenTabs = !_finderFilePath && !_cliArgs.hasExplicitFilePath
-    fileHistory.init(_mainMenu, shouldRestoreOpenTabs ? null : determineCurrentFilePath())
-    about.init(_mainMenu)
+    const savedWindows = storage.loadAllOpenTabs?.() ?? []
+    const restored =
+        shouldRestoreOpenTabs && savedWindows.length > 0 ? restoreSavedWindows(savedWindows) : []
+    if (restored.length === 0) {
+        if (!shouldRestoreOpenTabs) {
+            for (const savedWindow of savedWindows) {
+                storage.clearOpenTabs?.(savedWindow.contextId)
+            }
+        }
+        const initialFilePath = shouldRestoreOpenTabs ? null : determineCurrentFilePath()
+        const { window, menuForWindow } = createWindowWithContext({
+            contextId: "default",
+            initialFilePath,
+            shouldRestoreOpenTabs,
+            internalTarget: _cliArgs.internalTarget,
+        })
+        _mainWindow = window
+        _mainMenu = menuForWindow
+        electron.Menu.setApplicationMenu(menuForWindow)
+        window.on("focus", () => electron.Menu.setApplicationMenu(menuForWindow))
+    }
 
     electron.app.on("activate", ensureWindowExists)
-
     log.debug("User data directory:", electron.app.getPath("userData"))
+})
+
+electron.app.on("before-quit", () => {
+    _isSessionEnding = true
 })
 
 electron.app.on("window-all-closed", () => {
@@ -511,61 +709,90 @@ electron.app.on("window-all-closed", () => {
 })
 
 // Mac specific event handler
-electron.app.on("open-file", (event, path) => {
+electron.app.on("open-file", (event, filePath) => {
     event.preventDefault()
-    if (navigation.isInitialized()) {
+    const targetWindow = focusedWindow()
+    const contextId = targetWindow ? ipc.contextIdForWindow(targetWindow) : null
+    if (contextId && navigation.isInitialized()) {
+        targetWindow.focus()
+        ipc.withContext(contextId, () => {
+            tabs.addTab(filePath, null, 0)
+        })
+    } else if (electron.BrowserWindow.getAllWindows().length > 0) {
         ensureWindowExists()
-        tabs.openInCurrentTab(path, null, encodingLib.load(path))
+        const fallbackWindow = focusedWindow()
+        const fallbackContextId = fallbackWindow ? ipc.contextIdForWindow(fallbackWindow) : null
+        if (fallbackContextId) {
+            ipc.withContext(fallbackContextId, () => {
+                tabs.addTab(filePath, null, 0)
+            })
+        } else {
+            _finderFilePath = filePath
+        }
     } else {
-        _finderFilePath = path
+        _finderFilePath = filePath
     }
 })
 
 ipc.listen(ipc.messages.finishLoad, () => {
-    const filePath = determineCurrentFilePath()
-    const shouldRestoreOpenTabs = !_finderFilePath && !_cliArgs.hasExplicitFilePath
-    settings.init(_mainMenu, filePath)
+    const contextId = ipc.currentContextId()
+    const state = currentWindowState()
+    const menuForWindow = currentMenu()
+    const filePath = state.initialFilePath ?? determineCurrentFilePath()
+    const shouldRestoreOpenTabs = state.shouldRestoreOpenTabs
+    settings.init(menuForWindow, filePath)
     zoom.init()
 
     if (navigation.hasCurrentLocation()) {
-        navigation.reloadCurrent(_scrollPosition)
-    } else {
-        tabs.openInitial(filePath, _cliArgs.internalTarget, shouldRestoreOpenTabs)
+        navigation.reloadCurrent(state.scrollPosition)
+    } else if (!state.isInitialized) {
+        tabs.openInitial(filePath, state.internalTarget, shouldRestoreOpenTabs)
     }
+    state.isInitialized = true
     const activeFilePath = navigation.currentFilePath()
     if (activeFilePath && activeFilePath !== filePath) {
         settings.notifySettingsChanges(activeFilePath)
     }
 
-    if (_finderFilePath) {
-        _mainWindow.setBounds(loadWindowPosition())
+    if (_finderFilePath && state.isFirstWindow) {
+        ipc.getWindow(contextId)?.setBounds(loadWindowPosition())
     }
 
-    toc.init(_mainMenu, _applicationSettings)
+    toc.init(menuForWindow, _applicationSettings)
+    if (_openFilePickerOnStartup && state.isFirstWindow) {
+        _openFilePickerOnStartup = false
+        tabs.openFilesDialog(false)
+    }
 })
 
 ipc.listen(ipc.messages.reloadPrepared, (isFileModification, encoding, position) => {
-    _scrollPosition = position
-    _isReloading = true
+    const state = currentWindowState()
+    state.scrollPosition = position
+    state.isReloading = true
 
     if (isFileModification || !encoding) {
         navigation.reloadCurrent(position)
     } else {
         encodingLib.change(navigation.currentFilePath(), encoding)
-        _mainWindow.reload()
+        ipc.getWindow()?.reload()
     }
 
     toc.update()
     restoreScrollPosition()
 })
 
-ipc.listen(ipc.messages.openFileInNewWindow, createChildWindow)
-
-ipc.listen(ipc.messages.openInternalInNewWindow, target =>
-    createChildWindow(navigation.currentFilePath(), target),
+ipc.listen(ipc.messages.openFileInNewWindow, filePath =>
+    createWindowWithContext({ initialFilePath: filePath }),
 )
 
-ipc.listen(ipc.messages.closeApplication, () => _mainWindow?.close())
+ipc.listen(ipc.messages.openInternalInNewWindow, target =>
+    createWindowWithContext({
+        initialFilePath: navigation.currentFilePath(),
+        internalTarget: target,
+    }),
+)
+
+ipc.listen(ipc.messages.closeApplication, () => focusedWindow()?.close())
 
 ipc.listen(ipc.messages.dragDropBehavior, behavior => {
     _applicationSettings.dragDropBehavior = behavior
@@ -586,27 +813,35 @@ process.on("uncaughtException", error => {
 })
 
 setInterval(() => {
-    if (!navigation.hasCurrentLocation()) {
-        return
+    for (const contextId of ipc.contextIds()) {
+        ipc.withContext(contextId, () => {
+            if (!navigation.hasCurrentLocation()) {
+                return
+            }
+            const state = windowState(contextId)
+            const filePath = navigation.currentFilePath()
+            fs.stat(filePath, (err, stats) => {
+                ipc.withContext(contextId, () => {
+                    if (err) {
+                        log.error(`Updating file "${filePath}" was aborted with error ${err}`)
+                        return
+                    }
+                    const mtime = stats.mtimeMs
+                    if (state.lastModificationTime && mtime !== state.lastModificationTime) {
+                        log.debug("Reloading...")
+                        state.lastModificationTime = mtime
+                        reload(true)
+                    }
+                })
+            })
+        })
     }
-    const filePath = navigation.currentFilePath()
-    fs.stat(filePath, (err, stats) => {
-        if (err) {
-            log.error(`Updating file "${filePath}" was aborted with error ${err}`)
-            return
-        }
-        const mtime = stats.mtimeMs
-        if (_lastModificationTime && mtime !== _lastModificationTime) {
-            log.debug("Reloading...")
-            _lastModificationTime = mtime
-            reload(true)
-        }
-    })
 }, UPDATE_INTERVAL)
 
 navigation.register(UPDATE_FILE_TIME_NAV_ID, lastModificationTime => {
-    const time = _lastModificationTime
-    _lastModificationTime =
+    const state = currentWindowState()
+    const time = state.lastModificationTime
+    state.lastModificationTime =
         lastModificationTime ?? fs.statSync(navigation.currentFilePath()).mtimeMs
     return time
 })

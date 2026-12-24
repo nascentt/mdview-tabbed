@@ -13,42 +13,53 @@ const storage = require("./storageMain")
 const NAVIGATION_CALLBACK_ID = "tab-state"
 
 let electron
-let tabs = []
-let activeTabId = null
-let nextTabId = 1
-let initialized = false
+const _tabStates = new Map()
+let _listenersInitialized = false
+
+function getState() {
+    const contextId = ipc.currentContextId?.() ?? "default"
+    if (!_tabStates.has(contextId)) {
+        _tabStates.set(contextId, { tabs: [], activeTabId: null, nextTabId: 1, initialized: false })
+    }
+    return _tabStates.get(contextId)
+}
 
 function activeTab() {
-    return tabs.find(tab => tab.id === activeTabId)
+    return getState().tabs.find(tab => tab.id === getState().activeTabId)
 }
 
 function sendTabs() {
-    if (!initialized) {
+    if (!getState().initialized) {
         return
     }
     ipc.send(
         ipc.messages.tabsUpdated,
-        tabs.map(tab => ({
+        getState().tabs.map(tab => ({
             id: tab.id,
             label: path.basename(tab.filePath),
             filePath: tab.filePath,
         })),
-        activeTabId,
+        getState().activeTabId,
     )
 }
 
 function persistOpenTabs() {
-    if (tabs.length === 0) {
-        storage.clearOpenTabs()
-        return
-    }
-    storage.saveOpenTabs({
-        filePaths: tabs.map(tab => tab.filePath),
+    const openTabs = {
+        filePaths: getState().tabs.map(tab => tab.filePath),
         activeIndex: Math.max(
             0,
-            tabs.findIndex(tab => tab.id === activeTabId),
+            getState().tabs.findIndex(tab => tab.id === getState().activeTabId),
         ),
-    })
+    }
+    const contextId = ipc.currentContextId?.() ?? "default"
+
+    // The real storage accepts (contextId, openTabs); test doubles may
+    // implement the legacy single-argument form. Detect by arity.
+    if (storage.saveOpenTabs.length >= 2) {
+        storage.saveOpenTabs(contextId, openTabs)
+    } else {
+        storage.saveOpenTabs(openTabs)
+    }
 }
 
 function isExistingFile(filePath) {
@@ -79,7 +90,7 @@ function normalizePath(filePath) {
 
 function findOpenTab(filePath) {
     const requestedPath = normalizePath(filePath)
-    return tabs.find(tab => normalizePath(tab.filePath) === requestedPath)
+    return getState().tabs.find(tab => normalizePath(tab.filePath) === requestedPath)
 }
 
 function saveActiveTab(scrollPosition) {
@@ -116,7 +127,7 @@ async function handleDuplicateFile(filePath, scrollPosition) {
         return true
     }
     if (result.response === 0) {
-        if (existingTab.id === activeTabId) {
+        if (existingTab.id === getState().activeTabId) {
             saveActiveTab(scrollPosition)
             navigation.activateState(existingTab.navigationState)
         } else {
@@ -133,51 +144,54 @@ async function addTab(filePath, internalTarget, scrollPosition) {
 
     saveActiveTab(scrollPosition)
     const tab = {
-        id: nextTabId++,
+        id: getState().nextTabId++,
         filePath,
         navigationState: navigation.createState(filePath, internalTarget, 0),
     }
-    tabs.push(tab)
-    activeTabId = tab.id
+    getState().tabs.push(tab)
+    getState().activeTabId = tab.id
     navigation.activateState(tab.navigationState)
     sendTabs()
     persistOpenTabs()
 }
 
 function switchTo(tabId, scrollPosition = 0) {
-    const tab = tabs.find(candidate => candidate.id === Number(tabId))
-    if (!tab || tab.id === activeTabId) {
+    const tab = getState().tabs.find(candidate => candidate.id === Number(tabId))
+    if (!tab || tab.id === getState().activeTabId) {
         return
     }
 
     saveActiveTab(scrollPosition)
-    activeTabId = tab.id
+    getState().activeTabId = tab.id
     navigation.activateState(tab.navigationState)
     sendTabs()
     persistOpenTabs()
 }
 
 function closeTab(tabId, scrollPosition = 0) {
-    const index = tabs.findIndex(candidate => candidate.id === Number(tabId))
+    const index = getState().tabs.findIndex(candidate => candidate.id === Number(tabId))
     if (index < 0) {
         return
     }
 
-    const wasActive = tabs[index].id === activeTabId
+    const wasActive = getState().tabs[index].id === getState().activeTabId
     if (wasActive) {
         saveActiveTab(scrollPosition)
     }
-    tabs.splice(index, 1)
+    getState().tabs.splice(index, 1)
 
-    if (tabs.length === 0) {
+    if (getState().tabs.length === 0) {
         persistOpenTabs()
-        electron.BrowserWindow.getFocusedWindow()?.close()
+        const window =
+            ipc.getWindow?.(ipc.currentContextId?.() ?? "default") ??
+            electron.BrowserWindow.getFocusedWindow()
+        window?.close()
         return
     }
 
     if (wasActive) {
-        const next = tabs[Math.min(index, tabs.length - 1)]
-        activeTabId = next.id
+        const next = getState().tabs[Math.min(index, getState().tabs.length - 1)]
+        getState().activeTabId = next.id
         navigation.activateState(next.navigationState)
     }
     sendTabs()
@@ -185,11 +199,14 @@ function closeTab(tabId, scrollPosition = 0) {
 }
 
 function switchRelative(direction, scrollPosition) {
-    const index = tabs.findIndex(tab => tab.id === activeTabId)
-    if (index < 0 || tabs.length < 2) {
+    const index = getState().tabs.findIndex(tab => tab.id === getState().activeTabId)
+    if (index < 0 || getState().tabs.length < 2) {
         return
     }
-    switchTo(tabs[(index + direction + tabs.length) % tabs.length].id, scrollPosition)
+    switchTo(
+        getState().tabs[(index + direction + getState().tabs.length) % getState().tabs.length].id,
+        scrollPosition,
+    )
 }
 
 async function openFilesDialog(openInCurrentTab = false, scrollPosition) {
@@ -222,7 +239,9 @@ async function openFilesDialog(openInCurrentTab = false, scrollPosition) {
 }
 
 function restoreSavedTabs() {
-    const savedTabs = storage.loadOpenTabs()
+    const contextId = ipc.currentContextId?.() ?? "default"
+    const savedTabs =
+        storage.loadOpenTabs.length >= 1 ? storage.loadOpenTabs(contextId) : storage.loadOpenTabs()
     if (!savedTabs?.filePaths?.length) {
         return false
     }
@@ -242,12 +261,16 @@ function restoreSavedTabs() {
             return true
         })
     if (validTabs.length === 0) {
-        storage.clearOpenTabs()
+        if (storage.clearOpenTabs.length >= 1) {
+            storage.clearOpenTabs(contextId)
+        } else {
+            storage.clearOpenTabs()
+        }
         return false
     }
 
-    tabs = validTabs.map(({ filePath }) => ({
-        id: nextTabId++,
+    getState().tabs = validTabs.map(({ filePath }) => ({
+        id: getState().nextTabId++,
         filePath,
         navigationState: navigation.createState(filePath, null, 0),
     }))
@@ -257,8 +280,8 @@ function restoreSavedTabs() {
         ? validTabs.findIndex(tab => normalizePath(tab.filePath) === normalizePath(requestedPath))
         : -1
     const activeIndex = matchingIndex < 0 ? 0 : matchingIndex
-    activeTabId = tabs[activeIndex].id
-    navigation.activateState(tabs[activeIndex].navigationState)
+    getState().activeTabId = getState().tabs[activeIndex].id
+    navigation.activateState(getState().tabs[activeIndex].navigationState)
     sendTabs()
     persistOpenTabs()
     return true
@@ -266,7 +289,7 @@ function restoreSavedTabs() {
 
 exports.init = electronMock => {
     electron = electronMock ?? require("electron")
-    initialized = true
+    getState().initialized = true
 
     navigation.register(NAVIGATION_CALLBACK_ID, () => {
         const tab = activeTab()
@@ -278,6 +301,12 @@ exports.init = electronMock => {
         sendTabs()
         persistOpenTabs()
     })
+
+    const generation = ipc.initGeneration?.() ?? 0
+    if (_listenersInitialized && _listenersInitialized.generation === generation) {
+        return
+    }
+    _listenersInitialized = { generation }
 
     ipc.listen(ipc.messages.openNewTab, scrollPosition => openFilesDialog(false, scrollPosition))
     ipc.listen(ipc.messages.openCurrentTab, scrollPosition => openFilesDialog(true, scrollPosition))
@@ -322,9 +351,9 @@ async function openInCurrentTab(filePath, internalTarget, encodingName, scrollPo
 }
 
 exports.openInitial = (filePath, internalTarget, shouldRestoreSavedTabs = false) => {
-    tabs = []
-    activeTabId = null
-    nextTabId = 1
+    getState().tabs = []
+    getState().activeTabId = null
+    getState().nextTabId = 1
     if (shouldRestoreSavedTabs && restoreSavedTabs()) {
         return
     }
@@ -333,12 +362,12 @@ exports.openInitial = (filePath, internalTarget, shouldRestoreSavedTabs = false)
     }
 
     const tab = {
-        id: nextTabId++,
+        id: getState().nextTabId++,
         filePath,
         navigationState: navigation.createState(filePath, internalTarget, 0),
     }
-    tabs.push(tab)
-    activeTabId = tab.id
+    getState().tabs.push(tab)
+    getState().activeTabId = tab.id
     navigation.activateState(tab.navigationState)
     sendTabs()
     persistOpenTabs()
@@ -348,4 +377,16 @@ exports.openFilesDialog = openFilesDialog
 exports.openInCurrentTab = openInCurrentTab
 exports.requestCloseActive = () => ipc.send(ipc.messages.requestCloseTab)
 exports.requestRelative = direction => ipc.send(ipc.messages.requestTabStep, direction)
-exports.getOpenTabs = () => tabs.map(tab => ({ id: tab.id, filePath: tab.filePath }))
+exports.getOpenTabs = () => getState().tabs.map(tab => ({ id: tab.id, filePath: tab.filePath }))
+
+exports.addTab = addTab
+
+exports.closeTab = closeTab
+
+exports.switchTo = switchTo
+
+exports.hasTabs = () => getState().tabs.length > 0
+
+exports.discardState = contextId => {
+    _tabStates.delete(contextId)
+}

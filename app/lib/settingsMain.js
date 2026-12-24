@@ -13,10 +13,14 @@ const SETTINGS_MENU_ID = "settings"
 
 const UPDATE_FILE_SPECIFICA_NAV_ID = "update-file-specific-document-rendering"
 
-let _mainMenu
+const _menus = new Map()
+const _previousFilePaths = new Map()
 let _applicationSettings
+let _listenersInitialized = false
 
-let _previousFilePath = ""
+function mainMenu() {
+    return _menus.get(ipc.currentContextId?.() ?? "default")
+}
 
 function isMarkdownFileType(filePath) {
     return _applicationSettings.mdFileTypes.includes(fileLib.extractFileEnding(filePath))
@@ -67,22 +71,31 @@ exports.DISCOURAGE_CLASS = shared.DISCOURAGE_CLASS
 
 exports.WARN_TEXT_CLASS = shared.WARN_TEXT_CLASS
 
-exports.init = (mainMenu, filePath) => {
-    _mainMenu = mainMenu
+exports.init = (mainMenuToRegister, filePath) => {
+    const contextId = ipc.currentContextId?.() ?? "default"
+    _menus.set(contextId, mainMenuToRegister)
     _applicationSettings = storage.loadApplicationSettings()
     notifySettingsChanges(filePath)
 
     navigation.register(UPDATE_FILE_SPECIFICA_NAV_ID, () => {
-        const filePath = navigation.currentFilePath()
-        if (filePath !== _previousFilePath) {
-            notifySettingsChanges(filePath)
+        const currentFilePath = navigation.currentFilePath()
+        if (currentFilePath !== _previousFilePaths.get(contextId)) {
+            notifySettingsChanges(currentFilePath)
         }
-        _previousFilePath = filePath
+        _previousFilePaths.set(contextId, currentFilePath)
     })
-    ipc.listen(ipc.messages.settingsDialogIsOpen, isOpen =>
-        menu.setEnabled(_mainMenu, SETTINGS_MENU_ID, !isOpen),
-    )
-    ipc.listen(ipc.messages.applySettings, applySettings)
+
+    const generation = ipc.initGeneration?.() ?? 0
+    if (!_listenersInitialized || _listenersInitialized.generation !== generation) {
+        ipc.listen(ipc.messages.settingsDialogIsOpen, isOpen => {
+            const menuToUpdate = mainMenu()
+            if (menuToUpdate) {
+                menu.setEnabled(menuToUpdate, SETTINGS_MENU_ID, !isOpen)
+            }
+        })
+        ipc.listen(ipc.messages.applySettings, applySettings)
+        _listenersInitialized = { generation }
+    }
 }
 
 exports.open = () =>
