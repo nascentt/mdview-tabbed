@@ -1,6 +1,6 @@
 # MDView Tabbed
 
-A downstream fork of [c3er/MDView](https://github.com/c3er/mdview), based on upstream **v4.0.2**. The maintained fork is [nascentt/mdview-tabbed](https://github.com/nascentt/mdview-tabbed). It keeps MDView's viewer features and adds a tab strip, independent per-tab navigation, duplicate-open prompts, saved open tabs, de-duplicated Recent Files, and multiple in-process windows.
+A downstream fork of [c3er/MDView](https://github.com/c3er/mdview), based on upstream **v4.0.2**. The maintained fork is [nascentt/mdview-tabbed](https://github.com/nascentt/mdview-tabbed). It keeps MDView's viewer features and adds a tab strip, independent per-tab navigation, a prompt to reload already-open files, saved open tabs, de-duplicated Recent Files, and multiple in-process windows.
 
 ![MDView Tabbed with two open document tabs in light mode](doc/assets/screenshots/light.png)
 
