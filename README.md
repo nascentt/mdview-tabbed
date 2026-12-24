@@ -2,9 +2,9 @@
 
 A downstream fork of [c3er/MDView](https://github.com/c3er/mdview), based on upstream **v4.0.2**. The maintained fork is [nascentt/mdview-tabbed](https://github.com/nascentt/mdview-tabbed). It keeps MDView's viewer features and adds a tab strip, independent per-tab navigation, duplicate-open prompts, saved open tabs, de-duplicated Recent Files, and multiple in-process windows.
 
-![Screenshot of the application in light mode](doc/assets/screenshots/light.png)
+![MDView Tabbed with two open document tabs in light mode](doc/assets/screenshots/light.png)
 
-![Screenshot of the application in dark mode](doc/assets/screenshots/dark.png)
+![MDView Tabbed with two open document tabs in dark mode](doc/assets/screenshots/dark.png)
 
 A standalone application that renders and displays Markdown files. It does nothing else! No direct editing nor any fancy note taking features. It is not distributed as a browser extension nor does it fire up a web server - so no web browser is needed to see the rendered Markdown file.
 
