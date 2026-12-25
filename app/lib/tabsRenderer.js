@@ -43,9 +43,18 @@ exports.init = document => {
     documentRef = document
     tabList = document.getElementById("tab-list")
 
-    ipc.listen(ipc.messages.updateTabTheme, isDark =>
-        document.documentElement.classList.toggle("dark-theme", isDark),
-    )
+    ipc.listen(ipc.messages.updateTabTheme, isDark => {
+        document.documentElement.classList.toggle("dark-theme", isDark)
+        for (const [theme, isDisabled] of [
+            ["light", isDark],
+            ["dark", !isDark],
+        ]) {
+            for (const stylesheet of ["markdown", "highlight"]) {
+                document.getElementById(`${stylesheet}-${theme}-theme`).disabled = isDisabled
+            }
+        }
+        window.dispatchEvent(new CustomEvent("app-theme-changed", { detail: { isDark } }))
+    })
 
     document.getElementById("new-tab-button").onclick = () =>
         ipc.send(ipc.messages.openNewTab, currentScrollPosition())

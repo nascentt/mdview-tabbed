@@ -3,16 +3,29 @@
     <head>
         <meta charset="UTF-8" />
         <meta http-equiv="Content-Security-Policy" content="script-src 'self'" />
+        <link
+            id="markdown-light-theme"
+            rel="stylesheet"
+            href="../node_modules/github-markdown-css/github-markdown-light.css"
+        />
+        <link
+            id="markdown-dark-theme"
+            rel="stylesheet"
+            href="../node_modules/github-markdown-dracula-css/github-markdown-dracula.css"
+            disabled
+        />
+        <link
+            id="highlight-light-theme"
+            rel="stylesheet"
+            href="../node_modules/highlight.js/styles/vs.css"
+        />
+        <link
+            id="highlight-dark-theme"
+            rel="stylesheet"
+            href="../node_modules/highlight.js/styles/github-dark.css"
+            disabled
+        />
         <style>
-            @import "../node_modules/github-markdown-css/github-markdown-light.css"
-                (prefers-color-scheme: light);
-            @import "../node_modules/highlight.js/styles/vs.css" (prefers-color-scheme: light);
-
-            @import "../node_modules/github-markdown-dracula-css/github-markdown-dracula.css" screen
-                and (prefers-color-scheme: dark);
-            @import "../node_modules/highlight.js/styles/github-dark.css" screen and
-                (prefers-color-scheme: dark);
-
             @import "../node_modules/katex/dist/katex.min.css";
 
             @import "css/main.css";

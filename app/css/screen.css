@@ -460,129 +460,128 @@ html.dark-theme #tab-strip {
     border-bottom-color: var(--dark-border-color);
 }
 
-@media (prefers-color-scheme: dark) {
-    body {
-        scrollbar-color: #555 #222;
-    }
+html.dark-theme body {
+    background-color: #282a36;
+    scrollbar-color: #555 #222;
+}
 
-    dialog {
-        border-color: var(--dark-border-color);
-    }
+html.dark-theme dialog {
+    border-color: var(--dark-border-color);
+}
 
-    .markdown-body img {
-        color: var(--text-dark-color);
-    }
+html.dark-theme .markdown-body img {
+    color: var(--text-dark-color);
+}
 
-    .blocked {
-        box-shadow: 0 0 2px 2px #ffab19;
-    }
+html.dark-theme .blocked {
+    box-shadow: 0 0 2px 2px #ffab19;
+}
 
-    .both-sides-shadow {
-        box-shadow: var(--shadow-top-dark), var(--shadow-bottom-dark);
-    }
+html.dark-theme .both-sides-shadow {
+    box-shadow: var(--shadow-top-dark), var(--shadow-bottom-dark);
+}
 
-    .top-shadow {
-        box-shadow: var(--shadow-top-dark);
-    }
+html.dark-theme .top-shadow {
+    box-shadow: var(--shadow-top-dark);
+}
 
-    .bottom-shadow {
-        box-shadow: var(--shadow-bottom-dark);
-    }
+html.dark-theme .bottom-shadow {
+    box-shadow: var(--shadow-bottom-dark);
+}
 
-    .top-border {
-        border-top: var(--border-width) solid var(--dark-border-color);
-    }
+html.dark-theme .top-border {
+    border-top: var(--border-width) solid var(--dark-border-color);
+}
 
-    .discourage {
-        color: var(--discouraging-text-dark-color);
-    }
+html.dark-theme .discourage {
+    color: var(--discouraging-text-dark-color);
+}
 
-    .warn-text {
-        background-color: var(--warn-text-dark-bgcolor);
-        color: var(--warn-text-dark-color);
-    }
+html.dark-theme .warn-text {
+    background-color: var(--warn-text-dark-bgcolor);
+    color: var(--warn-text-dark-color);
+}
 
-    div.info {
-        background-color: #726a95;
-    }
+html.dark-theme div.info {
+    background-color: #726a95;
+}
 
-    div.warning {
-        background-color: #ba6b57;
-    }
+html.dark-theme div.warning {
+    background-color: #ba6b57;
+}
 
-    div.error {
-        background-color: #8f4068;
-    }
+html.dark-theme div.error {
+    background-color: #8f4068;
+}
 
-    #raw-text {
-        color: var(--text-dark-color);
-    }
+html.dark-theme #raw-text {
+    color: var(--text-dark-color);
+}
 
-    div#status-bar {
-        background: var(--element-dark-bgcolor);
-        border-top: var(--border-width) solid var(--dark-border-color);
-        color: var(--text-dark-color);
-    }
+html.dark-theme div#status-bar {
+    background: var(--element-dark-bgcolor);
+    border-top: var(--border-width) solid var(--dark-border-color);
+    color: var(--text-dark-color);
+}
 
-    div#menu-border {
-        background-color: var(--element-dark-bgcolor);
-        border-bottom: var(--border-width) solid var(--dark-border-color);
-    }
+html.dark-theme div#menu-border {
+    background-color: var(--element-dark-bgcolor);
+    border-bottom: var(--border-width) solid var(--dark-border-color);
+}
 
-    div#blocked-content-info {
-        background-color: #7a1f28;
-        border-color: black;
-        color: var(--text-dark-color);
-    }
+html.dark-theme div#blocked-content-info {
+    background-color: #7a1f28;
+    border-color: black;
+    color: var(--text-dark-color);
+}
 
-    div#separator {
-        background-color: var(--dark-border-color);
-    }
+html.dark-theme div#separator {
+    background-color: var(--dark-border-color);
+}
 
-    div.toc-section a,
-    div.toc-section * {
-        color: var(--text-dark-color);
-    }
+html.dark-theme div.toc-section a,
+html.dark-theme div.toc-section * {
+    color: var(--text-dark-color);
+}
 
-    div.toc-section:hover {
-        background-color: var(--highlight-dark-color);
-    }
+html.dark-theme div.toc-section:hover {
+    background-color: var(--highlight-dark-color);
+}
 
-    span.toc-expand-button:hover {
-        background-color: var(--strong-highlight-dark-color);
-    }
+html.dark-theme span.toc-expand-button:hover {
+    background-color: var(--strong-highlight-dark-color);
+}
 
-    span.search-result {
-        background-color: var(--highlight-dark-color);
-    }
+html.dark-theme span.search-result {
+    background-color: var(--highlight-dark-color);
+}
 
-    span#selected-search-result {
-        background-color: var(--strong-highlight-dark-color);
-    }
+html.dark-theme span#selected-search-result {
+    background-color: var(--strong-highlight-dark-color);
+}
 
-    .dialog-buttons {
-        background-color: var(--element-dark-bgcolor);
-    }
+html.dark-theme .dialog-buttons {
+    background-color: var(--element-dark-bgcolor);
+}
 
-    dialog,
-    input {
-        background-color: var(--element-dark-bgcolor);
-        color: var(--text-dark-color);
-    }
+html.dark-theme dialog,
+html.dark-theme input {
+    background-color: var(--element-dark-bgcolor);
+    color: var(--text-dark-color);
+}
 
-    dialog h1 {
-        border-bottom-color: var(--dark-border-color);
-    }
+html.dark-theme dialog h1 {
+    border-bottom-color: var(--dark-border-color);
+}
 
-    div.dialog-tab {
-        border-color: var(--dark-border-color);
-    }
+html.dark-theme div.dialog-tab {
+    border-color: var(--dark-border-color);
+}
 
-    div.unselected-tab:hover {
-        background-color: var(--highlight-dark-color);
-    }
+html.dark-theme div.unselected-tab:hover {
+    background-color: var(--highlight-dark-color);
+}
 
-    div#settings-dialog-scroll-container {
-        border-color: var(--dark-border-color);
-    }
+html.dark-theme div#settings-dialog-scroll-container {
+    border-color: var(--dark-border-color);
 }

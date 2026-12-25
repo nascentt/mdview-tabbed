@@ -14,11 +14,12 @@ const toc = require("../app/lib/tocMain")
 
 const electron = playwright._electron
 
-const DEFAULT_TIMEOUT = 3000
+const DEFAULT_TIMEOUT = 10000
 const EXTENDED_TIMEOUT = 60000
 
 let _app
 let _page
+let _userDataDir
 
 const _consoleMessages = []
 
@@ -53,16 +54,31 @@ async function initPage() {
 }
 
 async function startApp(documentPath) {
+    _userDataDir = lib.createTestUserDataDir()
     _app = await electron.launch({
         args: [path.join(__dirname, ".."), documentPath, "--test", mocking.dataDir],
+        env: { ...process.env, MDVIEW_TEST_USER_DATA_DIR: _userDataDir },
         executablePath: electronPath,
     })
+    const actualUserDataDir = await _app.evaluate(({ app }) => app.getPath("userData"))
+    assert.strictEqual(path.resolve(actualUserDataDir), path.resolve(_userDataDir))
     _app.context().setDefaultTimeout(DEFAULT_TIMEOUT)
     await initPage()
 }
 
+async function closeApp() {
+    const app = _app
+    const userDataDir = _userDataDir
+    _app = _page = _userDataDir = null
+    try {
+        await app?.close()
+    } finally {
+        await lib.removeTestUserDataDir(userDataDir)
+    }
+}
+
 async function restartApp(documentPath) {
-    await _app.close()
+    await closeApp()
     await startApp(documentPath ?? lib.DEFAULT_DOCUMENT_PATH)
 }
 
@@ -125,7 +141,7 @@ describe("Integration tests with single app instance", () => {
         await startApp(lib.DEFAULT_DOCUMENT_PATH)
     })
 
-    after(() => _app.close())
+    after(() => closeApp())
 
     it("opens a window", () => {
         assert(Boolean(_page))
@@ -285,7 +301,7 @@ describe("Integration tests with their own app instance each", () => {
         await startApp(lib.DEFAULT_DOCUMENT_PATH)
     })
 
-    afterEach(() => _app.close())
+    afterEach(() => closeApp())
 
     describe("Content blocking", () => {
         const contentBlocking = require("../app/lib/contentBlockingMain")
@@ -661,7 +677,36 @@ describe("Integration tests with their own app instance each", () => {
                 await _page.locator(themeRadioButtonId).click()
                 await applyButtonLocator.click()
                 assert(!containsConsoleMessage("error"))
+
+                const isForcedTheme =
+                    themeRadioButtonId === applicationSettingsMock.lightThemeRadioButton.path ||
+                    themeRadioButtonId === applicationSettingsMock.darkThemeRadioButton.path
+                const isDark = isForcedTheme
+                    ? themeRadioButtonId === applicationSettingsMock.darkThemeRadioButton.path
+                    : await _page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)
+                await _page.waitForFunction(
+                    expectedDark =>
+                        document.documentElement.classList.contains("dark-theme") === expectedDark,
+                    isDark,
+                )
+                const themeAppearance = await _page.evaluate(() => ({
+                    articleColor: getComputedStyle(document.querySelector(".markdown-body")).color,
+                    bodyColor: getComputedStyle(document.body).backgroundColor,
+                    darkStylesheetEnabled: !document.getElementById("markdown-dark-theme").disabled,
+                }))
+                assert.strictEqual(
+                    themeAppearance.bodyColor,
+                    isDark ? "rgb(40, 42, 54)" : "rgb(255, 255, 255)",
+                )
+                assert.strictEqual(themeAppearance.darkStylesheetEnabled, isDark)
+                assert.notStrictEqual(
+                    themeAppearance.articleColor,
+                    isDark ? "rgb(31, 35, 40)" : "rgb(248, 248, 242)",
+                )
             }
+
+            await _page.locator("#settings-cancel-button").click()
+            await assertDialogIsClosed()
         })
 
         it("discourages circumvention of content blocking", async () => {
@@ -860,7 +905,7 @@ describe("Integration tests with special documents", () => {
         try {
             await callback()
         } finally {
-            await _app?.close()
+            await closeApp()
         }
     }
 

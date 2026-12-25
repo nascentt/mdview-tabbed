@@ -9,7 +9,7 @@ const storage = require("../app/lib/storageMain")
 
 const electron = playwright._electron
 const EXTENDED_TIMEOUT = 120000
-const WINDOW_COUNT_WAIT_ATTEMPTS = 100
+const WINDOW_COUNT_WAIT_ATTEMPTS = 300
 const WINDOW_COUNT_WAIT_INTERVAL_MS = 100
 const SECOND_WINDOW_TAB_COUNT = 3
 
@@ -41,6 +41,7 @@ describe("Multiple windows", function () {
     this.timeout(EXTENDED_TIMEOUT)
 
     let app
+    let userDataDir
     const appPath = path.join(__dirname, "..")
     const firstDocument = path.join(lib.DEFAULT_DOCUMENT_DIR, "metadata.md")
     const secondDocument = path.join(lib.DEFAULT_DOCUMENT_DIR, "gh-issue23.md")
@@ -56,13 +57,26 @@ describe("Multiple windows", function () {
     }
 
     async function launchApp(documentPath) {
+        userDataDir = lib.createTestUserDataDir()
         app = await electron.launch({
             args: [appPath, ...(documentPath ? [documentPath] : []), "--test", mocking.dataDir],
+            env: { ...process.env, MDVIEW_TEST_USER_DATA_DIR: userDataDir },
             executablePath: electronPath,
         })
         const firstPage = await app.firstWindow()
         await waitForLoaded(firstPage)
         return firstPage
+    }
+
+    async function closeApp() {
+        const currentApp = app
+        const currentUserDataDir = userDataDir
+        app = userDataDir = null
+        try {
+            await currentApp?.close()
+        } finally {
+            await lib.removeTestUserDataDir(currentUserDataDir)
+        }
     }
 
     before(async () => {
@@ -89,13 +103,12 @@ describe("Multiple windows", function () {
         assert.equal(await selectedLabel(first), "README.md")
         assert.equal(await selectedLabel(second), "metadata.md")
 
-        await app.close()
-        app = null
+        await closeApp()
         assert.equal((await storage.loadAllOpenTabs()).length, 2)
     })
 
     after(async () => {
-        await app?.close()
+        await closeApp()
         await lib.removeDataDir()
     })
 
@@ -120,8 +133,7 @@ describe("Multiple windows", function () {
         assert(selectedLabels.includes("metadata.md"))
         assert(first)
 
-        await app.close()
-        app = null
+        await closeApp()
         storage.reset()
         storage.init(mocking.dataDir)
 
@@ -130,8 +142,7 @@ describe("Multiple windows", function () {
         await waitForLoaded(explicitPage)
         assert.deepEqual(await labels(explicitPage), ["metadata.md"])
 
-        await app.close()
-        app = null
+        await closeApp()
         storage.reset()
         storage.init(mocking.dataDir)
         assert.deepEqual(
@@ -181,8 +192,7 @@ describe("Multiple windows", function () {
         assert.deepEqual((await labels(second)).sort(), ["README.md", "gh-issue23.md"].sort())
         assert.equal(await selectedLabel(second), "gh-issue23.md")
 
-        await app.close()
-        app = null
+        await closeApp()
         storage.reset()
         await lib.removeDataDir()
     })

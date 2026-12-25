@@ -607,6 +607,25 @@ function restoreSavedWindows(savedWindows = storage.loadAllOpenTabs?.() ?? []) {
     return restored
 }
 
+const args = process.argv
+const appDir = path.dirname(path.resolve(args[0]))
+
+// Set the user data directory before acquiring the single-instance lock.
+if (cli.isDevelopment()) {
+    const testUserDataDir = args.includes("--test") && process.env.MDVIEW_TEST_USER_DATA_DIR
+    electron.app.setPath(
+        "userData",
+        testUserDataDir ||
+            path.join(path.resolve(args.slice(1).find(arg => !arg.startsWith("-"))), ".data"),
+    )
+} else if (
+    process.platform === "win32" &&
+    !appDir.startsWith(process.env.ProgramFiles) &&
+    !appDir.startsWith(process.env.LOCALAPPDATA)
+) {
+    electron.app.setPath("userData", path.join(appDir, ".data"))
+}
+
 const _gotSingleInstanceLock = electron.app.requestSingleInstanceLock?.() ?? true
 
 if (!_gotSingleInstanceLock) {
@@ -845,25 +864,6 @@ navigation.register(UPDATE_FILE_TIME_NAV_ID, lastModificationTime => {
         lastModificationTime ?? fs.statSync(navigation.currentFilePath()).mtimeMs
     return time
 })
-
-// Initialization before Electron's
-
-const args = process.argv
-const appDir = path.dirname(path.resolve(args[0]))
-
-// Set user data directory
-if (cli.isDevelopment()) {
-    electron.app.setPath(
-        "userData",
-        path.join(path.resolve(args.slice(1).find(arg => !arg.startsWith("-"))), ".data"),
-    )
-} else if (
-    process.platform === "win32" &&
-    !appDir.startsWith(process.env.ProgramFiles) &&
-    !appDir.startsWith(process.env.LOCALAPPDATA)
-) {
-    electron.app.setPath("userData", path.join(appDir, ".data"))
-}
 
 // If set, ouput only paths and exit
 let shallExitApplication = false

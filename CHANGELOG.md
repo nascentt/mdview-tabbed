@@ -6,6 +6,7 @@
 
 ### MDView Tabbed downstream additions
 
+- [MDView Tabbed Bug Fixed] dark theme selection so Markdown content and syntax highlighting follow the app's selected theme.
 - Added a compact tab strip, plus button, tab switching/closing, and shortcuts (`Ctrl+O`, `Ctrl+Shift+O`, `Ctrl+T`, `Ctrl+W`, `Ctrl+Tab`).
 - Added per-tab Back/Forward history and scroll-position retention, and middle-click local links to open tabs.
 - Opening a document already in a tab prompts to reload the existing tab or cancel.
@@ -214,7 +215,7 @@ Mermaid diagrams can now be displayed.
 
 Example:
 
-````
+```
 ```mermaid
 graph TD
     A[Christmas] -->|Get money| B(Go shopping)
@@ -223,7 +224,7 @@ graph TD
     C -->|Two| E[iPhone]
     C -->|Three| F[Car]
 ```
-````
+```
 
 ![Screenshot of Markdown Viewer displaying a Mermaid diagram](doc/assets/screenshots/mermaid.png)
 
@@ -389,7 +390,7 @@ The Windows EXE files are now signed with self generated certificate in the hope
 ## [1.4.1 Changed keyboard shortcuts](https://github.com/c3er/mdview/releases/tag/v1.4.1)
 
 - An MDView window can be closed now vie the Esc key
-    - Raw text view is now left via pressing Ctrl+U (was Escape before)
+  - Raw text view is now left via pressing Ctrl+U (was Escape before)
 - Regression at reloading the opened file was fixed
 
 ## [1.4.0 File Encoding support](https://github.com/c3er/mdview/releases/tag/v1.4.0)

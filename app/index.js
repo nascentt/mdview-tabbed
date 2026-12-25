@@ -155,7 +155,7 @@ function toCodeView(filePath, content) {
 }
 
 function isDarkMode() {
-    return Boolean(matchMedia("(prefers-color-scheme: dark)").matches)
+    return document.documentElement.classList.contains("dark-theme")
 }
 
 function domContentLoadedHandler() {
@@ -176,15 +176,13 @@ function domContentLoadedHandler() {
     about.init(document)
     question.init(document)
 
-    // Based on https://davidwalsh.name/detect-system-theme-preference-change-using-javascript
-    const match = matchMedia("(prefers-color-scheme: dark)")
-    match.addEventListener("change", event => {
-        toc.updateTheme(chooseTheme(Boolean(event.matches)))
+    window.addEventListener("app-theme-changed", event => {
+        toc.updateTheme(chooseTheme(event.detail.isDark))
         if (_hasMermaid) {
             reload(false)
         }
     })
-    toc.updateTheme(chooseTheme(Boolean(match.matches)))
+    toc.updateTheme(chooseTheme(isDarkMode()))
 
     ipc.send(ipc.messages.finishLoad)
 }
